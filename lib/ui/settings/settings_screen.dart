@@ -1,0 +1,87 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../state/app_state.dart';
+import 'classes_screen.dart';
+import 'global_cc_screen.dart';
+import 'info_screens.dart';
+import 'profile_screen.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  static void _open(BuildContext context, Widget screen) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final activeCount = state.activeClasses.length;
+    final ccCount = state.globalCc.where((r) => r.enabled).length;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: SafeArea(
+        child: ListView(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Student Profile'),
+              subtitle: Text(state.profile?.fullName ?? 'Not set up'),
+              onTap: () => _open(context, const ProfileScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.alternate_email),
+              title: const Text('Student Email Account'),
+              subtitle: Text(
+                state.emailAccountConnected ? 'Connected' : 'Not connected',
+              ),
+              onTap: () => _open(context, const EmailAccountScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.school_outlined),
+              title: const Text('Classes & Teachers'),
+              subtitle: Text(
+                activeCount == 1 ? '1 class' : '$activeCount classes',
+              ),
+              onTap: () => _open(context, const ClassesScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.group_outlined),
+              title: const Text('Default CC Recipients'),
+              subtitle: Text(
+                ccCount == 0
+                    ? 'None'
+                    : ccCount == 1
+                        ? '1 person'
+                        : '$ccCount people',
+              ),
+              onTap: () => _open(context, const GlobalCcScreen()),
+            ),
+            const ListTile(
+              enabled: false,
+              leading: Icon(Icons.record_voice_over_outlined),
+              title: Text('Voice & Accessibility'),
+              subtitle: Text('Coming soon'),
+            ),
+            const ListTile(
+              enabled: false,
+              leading: Icon(Icons.history),
+              title: Text('Submission History'),
+              subtitle: Text('Coming soon'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: const Text('About & Help'),
+              onTap: () => _open(context, const AboutScreen()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

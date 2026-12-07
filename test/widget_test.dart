@@ -1,30 +1,71 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:homeworkmailer/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homeworkmailer/app.dart';
+import 'package:homeworkmailer/data/app_database.dart';
+import 'package:homeworkmailer/data/models.dart';
+import 'package:homeworkmailer/state/app_state.dart';
+import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  late AppDatabase database;
+  late AppState state;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  setUpAll(sqfliteFfiInit);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  Future<void> openState(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      database = await AppDatabase.open(
+        factory: databaseFactoryFfiNoIsolate,
+        path: inMemoryDatabasePath,
+      );
+      state = AppState(database);
+      await state.load();
+    });
+  }
+
+  Widget app() => ChangeNotifierProvider.value(
+        value: state,
+        child: const HomeworkMailerApp(),
+      );
+
+  tearDown(() => database.close());
+
+  testWidgets('first launch shows the setup wizard', (tester) async {
+    await openState(tester);
+    await tester.pumpWidget(app());
+    expect(find.text('Welcome to HomeworkMailer'), findsOneWidget);
+
+    await tester.tap(find.text('Next'));
     await tester.pump();
+    expect(find.text('About the student'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Required name fields block moving on.
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    expect(find.text('Enter the student’s first name.'), findsOneWidget);
+  });
+
+  testWidgets('after setup, home shows classes and missing setup items',
+      (tester) async {
+    await openState(tester);
+    await tester.runAsync(() async {
+      await state.saveProfile(
+        const StudentProfile(firstName: 'Sam', lastName: 'Lee'),
+      );
+      await state.saveClass(const SchoolClass(
+        subjectName: 'Chemistry',
+        teacherEmail: 'ray@school.org',
+      ));
+      await state.completeSetup();
+    });
+
+    await tester.pumpWidget(app());
+    expect(find.text('Hi, Sam!'), findsOneWidget);
+    expect(find.text('Chemistry'), findsOneWidget);
+    expect(find.text('Submit an Assignment'), findsOneWidget);
+    // Gmail isn't connected yet, so that is listed as a missing item.
+    expect(find.textContaining('Gmail'), findsOneWidget);
+    expect(find.text('Add the student’s name.'), findsNothing);
   });
 }
