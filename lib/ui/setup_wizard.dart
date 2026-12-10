@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'theme.dart';
+import 'widgets/dialogs.dart';
 import 'widgets/email_fields.dart';
 import 'widgets/profile_fields.dart';
 
@@ -28,6 +29,7 @@ class _SetupWizardState extends State<SetupWizard> {
   final _subject = TextEditingController();
   final _teacherName = TextEditingController();
   final _teacherEmail = TextEditingController();
+  final List<SchoolClass> _classes = [];
   List<String> _cc = [];
 
   @override
@@ -41,9 +43,54 @@ class _SetupWizardState extends State<SetupWizard> {
 
   bool get _isLastStep => _step == _stepCount - 1;
 
+  bool get _classFieldsEmpty =>
+      _subject.text.trim().isEmpty &&
+      _teacherName.text.trim().isEmpty &&
+      _teacherEmail.text.trim().isEmpty;
+
+  /// Checks the class fields and, if they're valid, adds the class to the
+  /// list and clears the fields for the next one. Returns true if added.
+  Future<bool> _addClass() async {
+    if (!_classFormKey.currentState!.validate()) return false;
+    final name = _subject.text.trim();
+    final key = name.toLowerCase();
+    if (_classes.any((c) => c.subjectName.toLowerCase() == key)) {
+      final ok = await confirmAction(
+        context,
+        title: 'Class already added',
+        message: 'You already added a class called “$name”. '
+            'Add another one with the same name?',
+        confirmLabel: 'Add anyway',
+      );
+      if (!ok || !mounted) return false;
+    }
+    setState(() {
+      _classes.add(SchoolClass(
+        subjectName: name,
+        teacherName: _teacherName.text.trim(),
+        teacherEmail: _teacherEmail.text.trim(),
+      ));
+    });
+    _subject.clear();
+    _teacherName.clear();
+    _teacherEmail.clear();
+    // Clears "required" errors so the empty fields are ready for the next one.
+    _classFormKey.currentState!.reset();
+    return true;
+  }
+
   Future<void> _next() async {
     if (_step == 1 && !_profileFormKey.currentState!.validate()) return;
-    if (_step == 2 && !_classFormKey.currentState!.validate()) return;
+    if (_step == 2) {
+      if (!_classFieldsEmpty) {
+        // A class typed in but not added yet: add it rather than lose it.
+        if (!await _addClass() || !mounted) return;
+      } else if (_classes.isEmpty) {
+        // At least one class is required; show what's missing.
+        _classFormKey.currentState!.validate();
+        return;
+      }
+    }
     if (!_isLastStep) {
       setState(() => _step++);
       return;
@@ -51,11 +98,9 @@ class _SetupWizardState extends State<SetupWizard> {
     setState(() => _saving = true);
     final state = context.read<AppState>();
     await state.saveProfile(_profile.toProfile());
-    await state.saveClass(SchoolClass(
-      subjectName: _subject.text.trim(),
-      teacherName: _teacherName.text,
-      teacherEmail: _teacherEmail.text,
-    ));
+    for (final schoolClass in _classes) {
+      await state.saveClass(schoolClass);
+    }
     for (final email in _cc) {
       await state.addGlobalCc(email);
     }
@@ -151,9 +196,30 @@ class _SetupWizardState extends State<SetupWizard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              heading('Add a class'),
-              const Text('You can add more classes later in Settings.'),
+              heading('Add your classes'),
+              const Text(
+                'Add each class and its teacher, then tap Add Class. Add as '
+                'many as you like now, or add more later in Settings.',
+              ),
               const SizedBox(height: kGap),
+              for (var i = 0; i < _classes.length; i++)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.school_outlined),
+                    title: Text(_classes[i].subjectName),
+                    subtitle: Text([
+                      if (_classes[i].teacherName?.isNotEmpty ?? false)
+                        _classes[i].teacherName!,
+                      _classes[i].teacherEmail!,
+                    ].join(' · ')),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Remove ${_classes[i].subjectName}',
+                      onPressed: () => setState(() => _classes.removeAt(i)),
+                    ),
+                  ),
+                ),
+              if (_classes.isNotEmpty) const SizedBox(height: kGap),
               TextFormField(
                 controller: _subject,
                 textCapitalization: TextCapitalization.words,
@@ -183,6 +249,12 @@ class _SetupWizardState extends State<SetupWizard> {
                   labelText: 'Teacher email *',
                 ),
                 validator: requiredEmailValidator,
+              ),
+              const SizedBox(height: kGap),
+              FilledButton.tonalIcon(
+                onPressed: _addClass,
+                icon: const Icon(Icons.add),
+                label: const Text('Add Class'),
               ),
             ],
           ),

@@ -46,6 +46,51 @@ void main() {
     expect(find.text('Enter the student’s first name.'), findsOneWidget);
   });
 
+  testWidgets('setup wizard can add several classes at once', (tester) async {
+    await openState(tester);
+    await tester.pumpWidget(app());
+
+    Future<void> tapText(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> enter(String label, String value) async {
+      final field = find.widgetWithText(TextFormField, label);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+    }
+
+    await tapText('Next');
+    await enter('First name *', 'Sam');
+    await enter('Last name *', 'Lee');
+    await tapText('Next');
+
+    // First class added with the Add Class button.
+    await enter('Class or subject *', 'Chemistry');
+    await enter('Teacher email *', 'ray@school.org');
+    await tapText('Add Class');
+    expect(find.text('Chemistry'), findsOneWidget);
+
+    // Second class left in the fields is added automatically on Next.
+    await enter('Class or subject *', 'English');
+    await enter('Teacher name (optional)', 'Mr. Li');
+    await enter('Teacher email *', 'li@school.org');
+    await tapText('Next');
+
+    await tapText('Next'); // skip CC
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Finish'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+
+    expect(state.classes.map((c) => c.subjectName), ['Chemistry', 'English']);
+    expect(state.classes.last.teacherName, 'Mr. Li');
+    expect(find.text('Hi, Sam!'), findsOneWidget);
+  });
+
   testWidgets('after setup, home shows classes and missing setup items',
       (tester) async {
     await openState(tester);
