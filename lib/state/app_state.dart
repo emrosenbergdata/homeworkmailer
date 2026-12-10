@@ -3,7 +3,10 @@ import 'package:flutter/foundation.dart';
 import '../data/app_database.dart';
 import '../data/models.dart';
 import '../data/repositories.dart';
+import '../data/submission_models.dart';
+import '../data/submission_repository.dart';
 import '../domain/email_address.dart';
+import '../domain/recipients.dart';
 
 /// Something that must be fixed before an assignment can be sent.
 enum SetupIssue {
@@ -24,19 +27,64 @@ class AppState extends ChangeNotifier {
       : _profiles = ProfileRepository(database.db),
         _classes = ClassRepository(database.db),
         _globalCc = GlobalCcRepository(database.db),
-        _settings = SettingsRepository(database.db);
+        _settings = SettingsRepository(database.db),
+        submissions = SubmissionRepository(database.db);
 
   static const _setupCompletedKey = 'setup_completed';
+  static const _voiceEnabledKey = 'voice_enabled';
+  static const _speechRateKey = 'speech_rate';
 
   final ProfileRepository _profiles;
   final ClassRepository _classes;
   final GlobalCcRepository _globalCc;
   final SettingsRepository _settings;
+  final SubmissionRepository submissions;
 
   StudentProfile? _profile;
   List<SchoolClass> _classList = const [];
   List<GlobalCcRecipient> _globalCcList = const [];
+  List<Submission> _unsent = const [];
   bool _setupCompleted = false;
+  bool _voiceEnabled = true;
+  double _speechRate = 0.5;
+
+  /// Assignments started but not sent yet, newest first.
+  List<Submission> get unsentSubmissions => _unsent;
+  bool get voiceEnabled => _voiceEnabled;
+  double get speechRate => _speechRate;
+
+  SchoolClass? classById(int? id) {
+    for (final c in _classList) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  /// Default CC addresses for [schoolClass]: enabled global ones plus the
+  /// class's own, without duplicates or teachers.
+  List<String> defaultCcFor(SchoolClass schoolClass) => buildRecipients(
+        primaryTeacher: schoolClass.teacherEmail ?? '',
+        additionalTo: schoolClass.additionalTeacherEmails,
+        globalCc: [
+          for (final r in _globalCcList)
+            if (r.enabled) r.email,
+        ],
+        classCc: schoolClass.ccEmails,
+      ).cc;
+
+  /// Final To and CC for an assignment, including its one-off CC changes.
+  EmailRecipients recipientsFor(Submission submission) {
+    final schoolClass = classById(submission.classId);
+    if (schoolClass == null) return const EmailRecipients(to: [], cc: []);
+    final removed = submission.removedCc.toSet();
+    return buildRecipients(
+      primaryTeacher: schoolClass.teacherEmail ?? '',
+      additionalTo: schoolClass.additionalTeacherEmails,
+      globalCc: defaultCcFor(schoolClass)
+          .where((e) => !removed.contains(EmailAddress.normalize(e))),
+      extraCc: submission.extraCc,
+    );
+  }
 
   StudentProfile? get profile => _profile;
   List<SchoolClass> get classes => _classList;
@@ -62,6 +110,29 @@ class AppState extends ChangeNotifier {
     _classList = await _classes.list();
     _globalCcList = await _globalCc.list();
     _setupCompleted = await _settings.get(_setupCompletedKey) == 'true';
+    _voiceEnabled = await _settings.get(_voiceEnabledKey) != 'false';
+    _speechRate =
+        double.tryParse(await _settings.get(_speechRateKey) ?? '') ?? 0.5;
+    _unsent = await submissions.listUnsent();
+    notifyListeners();
+  }
+
+  Future<void> reloadSubmissions() async {
+    _unsent = await submissions.listUnsent();
+    notifyListeners();
+  }
+
+  // Voice
+
+  Future<void> setVoiceEnabled(bool enabled) async {
+    await _settings.set(_voiceEnabledKey, '$enabled');
+    _voiceEnabled = enabled;
+    notifyListeners();
+  }
+
+  Future<void> setSpeechRate(double rate) async {
+    await _settings.set(_speechRateKey, '$rate');
+    _speechRate = rate;
     notifyListeners();
   }
 
@@ -102,6 +173,7 @@ class AppState extends ChangeNotifier {
   Future<void> deleteClass(int id) async {
     await _classes.delete(id);
     await _reloadClasses();
+    await reloadSubmissions(); // unsent assignments lose their class link
   }
 
   /// Moves an active class from [oldIndex] to [newIndex] within the active

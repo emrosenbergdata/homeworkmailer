@@ -6,6 +6,7 @@ import 'classes_screen.dart';
 import 'global_cc_screen.dart';
 import 'info_screens.dart';
 import 'profile_screen.dart';
+import 'voice_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -62,11 +63,13 @@ class SettingsScreen extends StatelessWidget {
               ),
               onTap: () => _open(context, const GlobalCcScreen()),
             ),
-            const ListTile(
-              enabled: false,
-              leading: Icon(Icons.record_voice_over_outlined),
-              title: Text('Voice & Accessibility'),
-              subtitle: Text('Coming soon'),
+            ListTile(
+              leading: const Icon(Icons.record_voice_over_outlined),
+              title: const Text('Voice & Accessibility'),
+              subtitle: Text(
+                state.voiceEnabled ? 'Spoken warnings on' : 'Spoken warnings off',
+              ),
+              onTap: () => _open(context, const VoiceScreen()),
             ),
             const ListTile(
               enabled: false,

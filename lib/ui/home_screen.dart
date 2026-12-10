@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
+import 'assignment/new_assignment_screen.dart';
+import 'assignment/open_assignment.dart';
 import 'settings/classes_screen.dart';
 import 'settings/info_screens.dart';
 import 'settings/profile_screen.dart';
@@ -98,15 +100,29 @@ class HomeScreen extends StatelessWidget {
             FilledButton.icon(
               icon: const Icon(Icons.photo_camera_outlined),
               label: const Text('Submit an Assignment'),
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Taking photos and sending is coming in the next '
-                    'version.',
+              onPressed: () => _open(context, const NewAssignmentScreen()),
+            ),
+            if (state.unsentSubmissions.isNotEmpty) ...[
+              const SizedBox(height: kGap * 1.5),
+              Text('Not sent yet', style: textTheme.titleMedium),
+              const SizedBox(height: 8),
+              for (final s in state.unsentSubmissions)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.pending_actions_outlined),
+                    title: Text('${s.className} – ${s.assignmentName}'),
+                    subtitle: Text(
+                      '${s.pageCount} of ${s.expectedPages} pages photographed',
+                    ),
+                    onTap: () => openAssignment(context, s.id),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Delete ${s.assignmentName}',
+                      onPressed: () => confirmDeleteAssignment(context, s),
+                    ),
                   ),
                 ),
-              ),
-            ),
+            ],
             const SizedBox(height: kGap * 1.5),
             Text('Your classes', style: textTheme.titleMedium),
             const SizedBox(height: 8),

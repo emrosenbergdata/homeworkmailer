@@ -1,0 +1,186 @@
+import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+
+import '../imaging/page_analyzer.dart';
+import '../imaging/quality.dart';
+import 'submission_models.dart';
+
+String _now() => DateTime.now().toUtc().toIso8601String();
+
+class SubmissionRepository {
+  SubmissionRepository(this._db);
+
+  final Database _db;
+
+  static const _selectWithCount = '''
+    SELECT s.*, (SELECT COUNT(*) FROM submission_pages p
+                 WHERE p.submission_id = s.id) AS page_count
+    FROM submissions s''';
+
+  Future<int> create({
+    required int classId,
+    required String className,
+    required String assignmentName,
+    required int expectedPages,
+    List<String> extraCc = const [],
+    List<String> removedCc = const [],
+  }) {
+    final now = _now();
+    return _db.insert('submissions', {
+      'class_id': classId,
+      'class_name': className,
+      'assignment_name': assignmentName.trim(),
+      'expected_pages': expectedPages,
+      'status': SubmissionStatus.draft.name,
+      'extra_cc': jsonEncode(extraCc),
+      'removed_cc': jsonEncode(removedCc),
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<Submission?> get(int id) async {
+    final rows =
+        await _db.rawQuery('$_selectWithCount WHERE s.id = ?', [id]);
+    return rows.isEmpty ? null : Submission.fromRow(rows.first);
+  }
+
+  /// Assignments not yet sent, newest first.
+  Future<List<Submission>> listUnsent() async {
+    final rows = await _db.rawQuery(
+      '$_selectWithCount WHERE s.status != ? ORDER BY s.updated_at DESC',
+      [SubmissionStatus.sent.name],
+    );
+    return rows.map(Submission.fromRow).toList();
+  }
+
+  Future<void> setConfirmedDuplicates(int id, Set<String> keys) =>
+      _update(id, {'confirmed_duplicates': jsonEncode(keys.toList()..sort())});
+
+  /// Deletes the submission and its page records (not the image files).
+  Future<void> delete(int id) async {
+    await _db.delete('submissions', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> _update(int id, Map<String, Object?> values) async {
+    await _db.update(
+      'submissions',
+      {...values, 'updated_at': _now()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // Pages
+
+  Future<List<SubmissionPage>> pages(int submissionId) async {
+    final rows = await _db.query(
+      'submission_pages',
+      where: 'submission_id = ?',
+      whereArgs: [submissionId],
+      orderBy: 'page_number, id',
+    );
+    return rows.map(SubmissionPage.fromRow).toList();
+  }
+
+  Map<String, Object?> _pageValues(String originalPath, PageAnalysis? a) => {
+        'original_path': originalPath,
+        'width': a?.width,
+        'height': a?.height,
+        'blur_score': a?.metrics.blurScore,
+        'brightness': a?.metrics.brightness,
+        'contrast': a?.metrics.contrast,
+        'quality_issues': jsonEncode([
+          for (final issue in a?.issues ??
+              const [
+                QualityIssue(QualityIssueKind.notChecked, IssueSeverity.warning),
+              ])
+            issue.toJson(),
+        ]),
+        'quality_acknowledged': 0,
+        'phash': a?.fingerprint.encodePHashes(),
+        'dhash': a?.fingerprint.encodeDHashes(),
+        'created_at': _now(),
+      };
+
+  /// Adds a page at the end. [analysis] is null if the photo couldn't be
+  /// analyzed; the page is kept and flagged for a manual look.
+  Future<int> addPage(
+    int submissionId,
+    String originalPath,
+    PageAnalysis? analysis,
+  ) async {
+    final id = await _db.transaction((txn) async {
+      final next = await txn.rawQuery(
+        'SELECT COALESCE(MAX(page_number), 0) + 1 AS next '
+        'FROM submission_pages WHERE submission_id = ?',
+        [submissionId],
+      );
+      return txn.insert('submission_pages', {
+        'submission_id': submissionId,
+        'page_number': next.first['next'],
+        ..._pageValues(originalPath, analysis),
+      });
+    });
+    await _update(submissionId, const {});
+    return id;
+  }
+
+  /// Replaces a page's photo with a retake, keeping its position. The page
+  /// gets a new id, so earlier duplicate confirmations no longer apply.
+  Future<int> replacePage(
+    SubmissionPage old,
+    String originalPath,
+    PageAnalysis? analysis,
+  ) async {
+    final id = await _db.transaction((txn) async {
+      await txn.delete('submission_pages', where: 'id = ?', whereArgs: [old.id]);
+      return txn.insert('submission_pages', {
+        'submission_id': old.submissionId,
+        'page_number': old.pageNumber,
+        ..._pageValues(originalPath, analysis),
+      });
+    });
+    await _update(old.submissionId, const {});
+    return id;
+  }
+
+  /// Removes a page record and renumbers the rest (not the image file).
+  Future<void> deletePage(SubmissionPage page) async {
+    await _db.transaction((txn) async {
+      await txn
+          .delete('submission_pages', where: 'id = ?', whereArgs: [page.id]);
+      await txn.rawUpdate(
+        'UPDATE submission_pages SET page_number = page_number - 1 '
+        'WHERE submission_id = ? AND page_number > ?',
+        [page.submissionId, page.pageNumber],
+      );
+    });
+    await _update(page.submissionId, const {});
+  }
+
+  /// Saves a new page order: [pageIds] from first page to last.
+  Future<void> setPageOrder(int submissionId, List<int> pageIds) async {
+    final batch = _db.batch();
+    for (var i = 0; i < pageIds.length; i++) {
+      batch.update(
+        'submission_pages',
+        {'page_number': i + 1},
+        where: 'id = ? AND submission_id = ?',
+        whereArgs: [pageIds[i], submissionId],
+      );
+    }
+    await batch.commit(noResult: true);
+    await _update(submissionId, const {});
+  }
+
+  Future<void> acknowledgeQuality(int pageId) async {
+    await _db.update(
+      'submission_pages',
+      {'quality_acknowledged': 1},
+      where: 'id = ?',
+      whereArgs: [pageId],
+    );
+  }
+}

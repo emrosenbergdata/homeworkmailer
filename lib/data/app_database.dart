@@ -11,7 +11,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'homeworkmailer.db';
 
   static Future<AppDatabase> open({
@@ -86,5 +86,46 @@ const Map<int, List<String>> _migrations = {
       key TEXT PRIMARY KEY,
       value TEXT
     )''',
+  ],
+  // Assignments and their photographed pages. class_name is a snapshot so
+  // history survives the class being renamed or deleted.
+  2: [
+    '''
+    CREATE TABLE submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      class_id INTEGER REFERENCES classes(id) ON DELETE SET NULL,
+      class_name TEXT NOT NULL,
+      assignment_name TEXT NOT NULL,
+      expected_pages INTEGER NOT NULL CHECK (expected_pages > 0),
+      status TEXT NOT NULL,
+      extra_cc TEXT NOT NULL DEFAULT '[]',
+      removed_cc TEXT NOT NULL DEFAULT '[]',
+      confirmed_duplicates TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      sent_at TEXT,
+      provider_message_id TEXT
+    )''',
+    '''
+    CREATE TABLE submission_pages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      submission_id INTEGER NOT NULL
+        REFERENCES submissions(id) ON DELETE CASCADE,
+      page_number INTEGER NOT NULL,
+      original_path TEXT NOT NULL,
+      processed_path TEXT,
+      width INTEGER,
+      height INTEGER,
+      blur_score REAL,
+      brightness REAL,
+      contrast REAL,
+      quality_issues TEXT NOT NULL DEFAULT '[]',
+      quality_acknowledged INTEGER NOT NULL DEFAULT 0,
+      phash TEXT,
+      dhash TEXT,
+      created_at TEXT NOT NULL
+    )''',
+    'CREATE INDEX idx_pages_submission '
+        'ON submission_pages(submission_id, page_number)',
   ],
 };

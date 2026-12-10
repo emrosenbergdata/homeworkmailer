@@ -5,7 +5,8 @@ Flutter app (Android first, iOS-ready) that lets a student photograph homework p
 **Source of truth:** [docs/requirements.md](docs/requirements.md) (converted from `specifications/homeworkmailer_Requirements_Specification_Updated.docx`). If the README and the spec disagree, the spec wins.
 
 ## Decisions already made
-- Framework: **Flutter/Dart**. Python is for offline tooling only (e.g. calibrating blur/duplicate thresholds on sample photos in `tools/`), never the app runtime.
+- Framework: **Flutter/Dart**. Python is for offline tooling only, never the app runtime.
+- Image checks live in `lib/imaging/` (pure Dart, no Flutter imports). Calibrate thresholds with `dart run tool/calibrate.dart <photo folder>`, which uses the exact same code as the app (chosen over a Python port so numbers match).
 - First email provider: **personal Gmail** via Gmail API, `gmail.send` scope only, OAuth with PKCE. Other providers come later behind the same adapter interface.
 - Recipient verification follows spec §7.3 (syntax + MX check, explicit opt-in verification, "Unverified" is a warning, not a blocker).
 - **Android first**; no Mac available yet. Keep code iOS-compatible but don't claim iOS builds work.

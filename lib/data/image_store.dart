@@ -1,0 +1,53 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+/// Stores assignment photos in the app's private folder (spec §8.1): not the
+/// photo gallery, and not visible to other apps. The database stores paths
+/// relative to [root], never absolute paths.
+class ImageStore {
+  ImageStore(this.root);
+
+  static Future<ImageStore> open() async {
+    final docs = await getApplicationDocumentsDirectory();
+    return ImageStore(Directory(p.join(docs.path, 'assignments')));
+  }
+
+  final Directory root;
+
+  /// Moves a freshly taken photo into the submission's folder and returns
+  /// its relative path. Original photos are never edited afterwards.
+  Future<String> importCapture(int submissionId, String sourcePath) async {
+    final folder = Directory(p.join(root.path, '$submissionId'));
+    await folder.create(recursive: true);
+    final name = 'page_${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await File(sourcePath).copy(p.join(folder.path, name));
+    try {
+      await File(sourcePath).delete();
+    } on FileSystemException {
+      // The camera's temporary file; harmless if it can't be removed.
+    }
+    return p.join('$submissionId', name);
+  }
+
+  /// Full path for a stored relative path. Rejects paths that would point
+  /// outside the private folder.
+  String absolute(String relativePath) {
+    final full = p.normalize(p.join(root.path, relativePath));
+    if (!p.isWithin(root.path, full)) {
+      throw ArgumentError.value(relativePath, 'relativePath', 'Invalid path');
+    }
+    return full;
+  }
+
+  Future<void> deleteImage(String relativePath) async {
+    final file = File(absolute(relativePath));
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> deleteSubmissionImages(int submissionId) async {
+    final folder = Directory(absolute('$submissionId'));
+    if (await folder.exists()) await folder.delete(recursive: true);
+  }
+}
