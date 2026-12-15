@@ -9,6 +9,7 @@ import 'package:homeworkmailer/data/models.dart';
 import 'package:homeworkmailer/data/repositories.dart';
 import 'package:homeworkmailer/data/submission_models.dart';
 import 'package:homeworkmailer/data/submission_repository.dart';
+import 'package:homeworkmailer/imaging/page_analyzer.dart';
 import 'package:homeworkmailer/domain/email_composition.dart';
 import 'package:homeworkmailer/domain/recipients.dart';
 import 'package:homeworkmailer/email/email_message.dart';
@@ -292,6 +293,31 @@ void main() {
       // Photos are kept after sending (retention comes later).
       expect(Directory(images.root.path).listSync(recursive: true), isNotEmpty);
     });
+
+    test(
+      'sends the cropped copy, or the photo if the student chose it',
+      () async {
+        final pages = await repo.pages(submissionId);
+        for (final page in pages) {
+          final copy = images.newDerivedPath(page.originalPath);
+          File(images.absolute(copy)).writeAsStringSync('cropped ${page.id}');
+          await repo.updatePageImage(
+            page,
+            processedPath: copy,
+            corners: PageCorners.full,
+            quarterTurns: 0,
+            useOriginal: page.pageNumber == 2,
+          );
+        }
+        await send();
+        final mime = utf8.decode(provider.sent.single);
+        String encoded(String text) => base64.encode(utf8.encode(text));
+        expect(mime, contains(encoded('cropped ${pages[0].id}')));
+        expect(mime, isNot(contains(encoded('page one'))));
+        expect(mime, contains(encoded('page two')));
+        expect(mime, isNot(contains(encoded('cropped ${pages[1].id}'))));
+      },
+    );
 
     test('a second Submit after sending does nothing', () async {
       await send();

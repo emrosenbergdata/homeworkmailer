@@ -6,12 +6,42 @@ import '../imaging/features.dart';
 import '../imaging/page_analyzer.dart';
 import 'speech.dart';
 
-/// Analyzes the photo at an absolute path.
-typedef PageAnalyzer = Future<PageAnalysis> Function(String absolutePath);
+/// Analyzes the photo at an absolute path and, if the page's outline is
+/// clear, writes a cropped, straightened copy to [processedPath].
+typedef PageAnalyzer = Future<PageAnalysis> Function(
+  String absolutePath,
+  String processedPath,
+);
 
 /// Runs the checks on a background thread so the screen stays responsive.
 PageAnalyzer backgroundAnalyzer(ImagingConfig config) =>
-    (path) => Isolate.run(() => analyzeImageFile(path, config));
+    (path, processedPath) => Isolate.run(
+      () => analyzeImageFile(path, config, processedPath: processedPath),
+    );
+
+/// Writes a copy of the photo at [absolutePath] cropped to [corners],
+/// straightened and turned clockwise [quarterTurns] times.
+typedef PageRenderer = Future<void> Function(
+  String absolutePath,
+  String outPath,
+  PageCorners corners,
+  int quarterTurns,
+);
+
+/// Renders pages on a background thread.
+PageRenderer backgroundRenderer(ImagingConfig config) =>
+    (path, outPath, corners, turns) => Isolate.run(
+      () => renderPageFile(path, outPath, corners, turns, config),
+    );
+
+/// Renders right away, with the default settings (for tests).
+Future<void> renderNow(
+  String path,
+  String outPath,
+  PageCorners corners,
+  int quarterTurns,
+) async =>
+    renderPageFile(path, outPath, corners, quarterTurns, const ImagingConfig());
 
 /// Decides, for each pair of pages, whether they show the same page.
 typedef DuplicateChecker = Future<List<bool>> Function(
@@ -39,6 +69,7 @@ class Services {
     required this.analyze,
     required this.email,
     this.checkDuplicates = compareNow,
+    this.render = renderNow,
     this.imaging = const ImagingConfig(),
   });
 
@@ -49,5 +80,8 @@ class Services {
   /// The provider used to connect the sender account and send.
   final EmailProvider email;
   final DuplicateChecker checkDuplicates;
+
+  /// Re-crops or turns a page after the student edits it.
+  final PageRenderer render;
   final ImagingConfig imaging;
 }

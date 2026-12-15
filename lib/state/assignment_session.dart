@@ -25,6 +25,7 @@ class AssignmentSession extends ChangeNotifier {
     this._images,
     this._analyze,
     this._checkDuplicates,
+    this._render,
     this._submission,
     this._pages,
   );
@@ -41,6 +42,7 @@ class AssignmentSession extends ChangeNotifier {
       services.images,
       services.analyze,
       services.checkDuplicates,
+      services.render,
       submission,
       await repository.pages(submissionId),
     );
@@ -52,6 +54,7 @@ class AssignmentSession extends ChangeNotifier {
   final ImageStore _images;
   final PageAnalyzer _analyze;
   final DuplicateChecker _checkDuplicates;
+  final PageRenderer _render;
 
   /// Comparison results by [DuplicatePair.pairKey]. Page ids never change
   /// (a retake gets a new id), so results stay valid.
@@ -65,7 +68,14 @@ class AssignmentSession extends ChangeNotifier {
   List<SubmissionPage> get pages => _pages;
   int get expectedPages => _submission.expectedPages;
   bool get isProcessing => _processing > 0;
-  String imagePath(SubmissionPage page) => _images.absolute(page.originalPath);
+
+  /// The image to show (and send) for [page]: the cleaned-up copy unless
+  /// the student chose the photo as taken.
+  String imagePath(SubmissionPage page) => _images.absolute(page.pagePath);
+
+  /// The photo as taken, for cropping by hand.
+  String originalImagePath(SubmissionPage page) =>
+      _images.absolute(page.originalPath);
 
   List<DuplicatePair> get duplicatePairs => findDuplicatePairs(
     pageIds: [for (final p in _pages) p.id],
@@ -80,10 +90,12 @@ class AssignmentSession extends ChangeNotifier {
   Future<CaptureResult> addCapture(String tempPath) =>
       _withProcessing(() async {
         final relative = await _images.importCapture(_submission.id, tempPath);
+        final processed = _images.newDerivedPath(relative);
         final id = await _repo.addPage(
           _submission.id,
           relative,
-          await _tryAnalyze(relative),
+          await _tryAnalyze(relative, processed),
+          processedPath: processed,
         );
         return _resultFor(id);
       });
@@ -92,19 +104,78 @@ class AssignmentSession extends ChangeNotifier {
   Future<CaptureResult> replacePage(SubmissionPage old, String tempPath) =>
       _withProcessing(() async {
         final relative = await _images.importCapture(_submission.id, tempPath);
+        final processed = _images.newDerivedPath(relative);
         final id = await _repo.replacePage(
           old,
           relative,
-          await _tryAnalyze(relative),
+          await _tryAnalyze(relative, processed),
+          processedPath: processed,
         );
-        await _images.deleteImage(old.originalPath);
+        await _deletePageImages(old);
         return _resultFor(id);
       });
 
   Future<void> deletePage(SubmissionPage page) async {
     await _repo.deletePage(page);
-    await _images.deleteImage(page.originalPath);
+    await _deletePageImages(page);
     await _reload();
+  }
+
+  /// Sends the photo as taken ([useOriginal] true) or the cleaned-up copy.
+  Future<void> setUseOriginal(SubmissionPage page, bool useOriginal) async {
+    await _repo.updatePageImage(
+      page,
+      processedPath: page.processedPath,
+      corners: page.corners,
+      quarterTurns: page.quarterTurns,
+      useOriginal: useOriginal,
+    );
+    await _reload();
+  }
+
+  /// Turns the page a quarter turn clockwise.
+  Future<void> rotate(SubmissionPage page) => page.isProcessed
+      ? _rerender(page, page.corners ?? PageCorners.full, page.quarterTurns + 1)
+      : _rerender(page, PageCorners.full, 1);
+
+  /// Crops the page to [corners] (in the original photo) and straightens it.
+  Future<void> crop(SubmissionPage page, PageCorners corners) =>
+      _rerender(page, corners, page.isProcessed ? page.quarterTurns : 0);
+
+  Future<void> _rerender(
+    SubmissionPage page,
+    PageCorners corners,
+    int quarterTurns,
+  ) => _withProcessing(() async {
+    final out = _images.newDerivedPath(page.originalPath);
+    try {
+      await _render(
+        _images.absolute(page.originalPath),
+        _images.absolute(out),
+        corners,
+        quarterTurns % 4,
+      );
+    } on Object {
+      await _images.deleteImage(out);
+      rethrow;
+    }
+    await _repo.updatePageImage(
+      page,
+      processedPath: out,
+      corners: corners,
+      quarterTurns: quarterTurns % 4,
+      useOriginal: false,
+    );
+    // Only the previous derived copy; the original is never deleted here.
+    final previous = page.processedPath;
+    if (previous != null) await _images.deleteImage(previous);
+    await _reload();
+  });
+
+  Future<void> _deletePageImages(SubmissionPage page) async {
+    await _images.deleteImage(page.originalPath);
+    final processed = page.processedPath;
+    if (processed != null) await _images.deleteImage(processed);
   }
 
   /// Moves the page at [from] to position [to] (0-based).
@@ -145,9 +216,15 @@ class AssignmentSession extends ChangeNotifier {
     await _images.deleteSubmissionImages(_submission.id);
   }
 
-  Future<PageAnalysis?> _tryAnalyze(String relativePath) async {
+  Future<PageAnalysis?> _tryAnalyze(
+    String relativePath,
+    String processedPath,
+  ) async {
     try {
-      return await _analyze(_images.absolute(relativePath));
+      return await _analyze(
+        _images.absolute(relativePath),
+        _images.absolute(processedPath),
+      );
     } on Object {
       // Spec §12: keep the photo and let the student check it by eye.
       return null;

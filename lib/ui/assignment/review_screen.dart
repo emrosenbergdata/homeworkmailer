@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../data/submission_models.dart';
 import '../../domain/duplicates.dart';
 import '../../domain/submission_validation.dart';
+import '../../imaging/page_analyzer.dart';
 import '../../state/app_state.dart';
 import '../../state/assignment_session.dart';
 import '../theme.dart';
@@ -14,6 +15,7 @@ import '../widgets/dialogs.dart';
 import '../../email/submission_sender.dart';
 import '../../services/services.dart';
 import 'capture_screen.dart';
+import 'crop_screen.dart';
 import 'send_messages.dart';
 import 'open_assignment.dart';
 
@@ -471,6 +473,11 @@ class _PageCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Page ${page.pageNumber}', style: textTheme.titleMedium),
+                  if (page.isProcessed)
+                    Text(
+                      'Cropped and straightened',
+                      style: textTheme.bodySmall,
+                    ),
                   for (final issue in page.issues)
                     if (issue.isFail || showWarnings)
                       Padding(
@@ -519,6 +526,7 @@ class _PageCard extends StatelessWidget {
                               '& ${d.secondIndex + 1})',
                             ),
                           ),
+                      _PageEditMenu(page: page),
                       IconButton(
                         tooltip: 'Move page up',
                         onPressed: index == 0
@@ -546,6 +554,86 @@ class _PageCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+enum _PageEdit { crop, rotate, useOriginal, useProcessed }
+
+/// Crop, turn, or switch between the cleaned-up page and the photo as taken.
+class _PageEditMenu extends StatelessWidget {
+  const _PageEditMenu({required this.page});
+
+  final SubmissionPage page;
+
+  Future<void> _choose(BuildContext context, _PageEdit edit) async {
+    final session = context.read<AssignmentSession>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      switch (edit) {
+        case _PageEdit.crop:
+          final corners = await Navigator.push<PageCorners>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CropScreen(
+                imagePath: session.originalImagePath(page),
+                pageNumber: page.pageNumber,
+                initial: page.corners,
+              ),
+            ),
+          );
+          if (corners != null) await session.crop(page, corners);
+        case _PageEdit.rotate:
+          await session.rotate(page);
+        case _PageEdit.useOriginal:
+          await session.setUseOriginal(page, true);
+        case _PageEdit.useProcessed:
+          await session.setUseOriginal(page, false);
+      }
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('That didn’t work. The page wasn’t changed.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<_PageEdit>(
+      tooltip: 'Crop or turn page',
+      icon: const Icon(Icons.crop_rotate),
+      onSelected: (edit) => _choose(context, edit),
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: _PageEdit.crop,
+          child: ListTile(leading: Icon(Icons.crop), title: Text('Crop')),
+        ),
+        const PopupMenuItem(
+          value: _PageEdit.rotate,
+          child: ListTile(
+            leading: Icon(Icons.rotate_right),
+            title: Text('Turn right'),
+          ),
+        ),
+        if (page.processedPath != null)
+          page.useOriginal
+              ? const PopupMenuItem(
+                  value: _PageEdit.useProcessed,
+                  child: ListTile(
+                    leading: Icon(Icons.auto_fix_high),
+                    title: Text('Use cropped page'),
+                  ),
+                )
+              : const PopupMenuItem(
+                  value: _PageEdit.useOriginal,
+                  child: ListTile(
+                    leading: Icon(Icons.photo),
+                    title: Text('Use photo as taken'),
+                  ),
+                ),
+      ],
     );
   }
 }

@@ -42,7 +42,7 @@ void main() {
         value: Services(
           images: ImageStore(Directory.systemTemp),
           speaker: speaker,
-          analyze: (_) => throw UnimplementedError(),
+          analyze: (_, _) => throw UnimplementedError(),
           email: email,
         ),
       ),
@@ -186,7 +186,7 @@ void main() {
           value: Services(
             images: ImageStore(Directory.systemTemp),
             speaker: speaker,
-            analyze: (_) => throw UnimplementedError(),
+            analyze: (_, _) => throw UnimplementedError(),
             email: email,
           ),
         ),

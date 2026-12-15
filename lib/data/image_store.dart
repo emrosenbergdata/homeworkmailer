@@ -31,6 +31,15 @@ class ImageStore {
     return p.join('$submissionId', name);
   }
 
+  /// A new, unused relative path for a cropped or turned copy of
+  /// [originalPath], next to it. Each edit gets a fresh name so a stale
+  /// copy is never shown from the screen's image cache.
+  String newDerivedPath(String originalPath) => p.join(
+    p.dirname(originalPath),
+    '${p.basenameWithoutExtension(originalPath)}'
+    '_edit_${DateTime.now().microsecondsSinceEpoch}.jpg',
+  );
+
   /// Full path for a stored relative path. Rejects paths that would point
   /// outside the private folder.
   String absolute(String relativePath) {

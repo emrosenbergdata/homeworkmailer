@@ -248,8 +248,8 @@ class SubmissionSender {
               pageNumber: page.pageNumber,
               pageCount: pages.length,
             ),
-            bytes: await File(_images.absolute(page.originalPath))
-                .readAsBytes(),
+            // The cleaned-up copy unless the student chose the original.
+            bytes: await File(_images.absolute(page.pagePath)).readAsBytes(),
           ),
       ],
       messageId: messageId ?? submission.rfcMessageId!,

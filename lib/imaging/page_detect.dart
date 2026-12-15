@@ -145,27 +145,72 @@ PageDetection detectPage(img.Image photo, [PageDetectSettings? settings]) {
     return const PageDetection(PageFind.none);
   }
 
-  // 3. Fit four corners to its outline.
+  // 3. Fit four corners to its outline, two ways: simplifying the outline
+  // (follows the page when it stands alone), and extending its longest
+  // straight runs (still finds the page when glare joins one side, since
+  // glare rarely has straight edges).
+  List<(double, double)>? simplified;
   final hull = convexHull(component.boundary);
-  final perimeter = component.perimeter;
-  List<(double, double)>? quad;
   for (var i = 0; i < 30; i++) {
     final eps = 0.005 + i * (0.075 / 29);
-    final simplified = simplifyClosed(hull, eps * perimeter);
-    if (simplified.length == 4) {
-      quad = simplified;
+    final poly = simplifyClosed(hull, eps * component.perimeter);
+    if (poly.length == 4) {
+      simplified = _orderCorners(poly);
       break;
     }
-    if (simplified.length < 4) break;
+    if (poly.length < 4) break;
   }
-  if (quad == null) {
+  final fromLines = _quadFromStraightRuns(component.outline, w, h);
+
+  // 4. Check the fit. The straight-run outline may correct a page that was
+  // already found with confidence (e.g. glare joined to one side). It only
+  // rescues an unsure photo if its outline is clear-cut all round, because
+  // straight edges of other white things can fool it.
+  final contrastMap = _gaussianBlur(white, w, h, 2);
+  _Fit best;
+  if (simplified != null) {
+    best = _judge(simplified, contrastMap, w, h, s);
+    if (fromLines != null) {
+      final other = _judge(fromLines, contrastMap, w, h, s);
+      final improves = best.find.canCropAutomatically
+          ? other.find.canCropAutomatically &&
+                other.meanScore > best.meanScore + 0.05
+          : other.isClearCut;
+      if (improves) best = other;
+    }
+  } else if (fromLines != null) {
+    // Only a suggestion for cropping by hand.
+    best = _Fit(fromLines, PageFind.uncertain, 0, 0);
+  } else {
     // Something bright, but no clear four-cornered shape.
     return const PageDetection(PageFind.uncertain);
   }
-  final q = _orderCorners(quad);
+  final q = best.quad;
   final corners = PageCorners([for (final p in q) (p.$1 / w, p.$2 / h)]);
+  return PageDetection(best.find, corners);
+}
 
-  // 4. Check the fit.
+class _Fit {
+  _Fit(this.quad, this.find, this.meanScore, this.minScore);
+
+  final List<(double, double)> quad;
+  final PageFind find;
+  final double meanScore;
+  final double minScore;
+
+  /// Every side clearly paper against background, none on the photo's
+  /// edge: hard for anything but a page to achieve.
+  bool get isClearCut => find == PageFind.found && minScore >= 0.9;
+}
+
+/// How well outline [q] (TL, TR, BR, BL in work pixels) fits a page.
+_Fit _judge(
+  List<(double, double)> q,
+  Float64List contrastMap,
+  int w,
+  int h,
+  PageDetectSettings s,
+) {
   final m = s.edgeMargin * math.max(w, h);
   bool onEdge((double, double) p) =>
       p.$1 <= m || p.$1 >= w - 1 - m || p.$2 <= m || p.$2 >= h - 1 - m;
@@ -183,7 +228,6 @@ PageDetection detectPage(img.Image photo, [PageDetectSettings? settings]) {
   }
   final touchesEdge = edgeSamples / 200 > s.maxBorderRun;
 
-  final contrastMap = _gaussianBlur(white, w, h, 2);
   final centre = (
     q.map((p) => p.$1).reduce((a, b) => a + b) / 4,
     q.map((p) => p.$2).reduce((a, b) => a + b) / 4,
@@ -214,20 +258,165 @@ PageDetection detectPage(img.Image photo, [PageDetectSettings? settings]) {
   final shapeOk =
       angles.every((a) => a > 50 && a < 130) &&
       polygonArea(q) / (w * h) > s.minArea;
+  final mean = checked.isEmpty
+      ? 0.0
+      : checked.reduce((a, b) => a + b) / checked.length;
 
   var ok =
       shapeOk &&
       checked.length >= 2 &&
       checked.reduce(math.min) >= s.minSideScore &&
-      checked.reduce((a, b) => a + b) / checked.length >= s.minMeanSideScore;
+      mean >= s.minMeanSideScore;
   if (ok && touchesEdge && checked.reduce(math.min) < s.minSideScoreAtEdge) {
     ok = false;
   }
-  if (!ok) return PageDetection(PageFind.uncertain, corners);
-  return PageDetection(
-    touchesEdge ? PageFind.touchesEdge : PageFind.found,
-    corners,
+  final find = !ok
+      ? PageFind.uncertain
+      : touchesEdge
+      ? PageFind.touchesEdge
+      : PageFind.found;
+  return _Fit(q, find, mean, checked.isEmpty ? 0 : checked.reduce(math.min));
+}
+
+/// Finds the four longest straight runs along the outline and returns
+/// where they cross (TL, TR, BR, BL), or null if they don't make a
+/// four-sided shape inside the photo.
+List<(double, double)>? _quadFromStraightRuns(
+  List<(double, double)> outline,
+  int w,
+  int h,
+) {
+  if (outline.length < 40) return null;
+  final size = math.max(w, h).toDouble();
+  const tolerance = 1.5;
+  final minSupport = (0.06 * size).round();
+  final random = math.Random(1);
+  var remaining = List.of(outline);
+  final lines = <_Line>[];
+  while (lines.length < 6 && remaining.length >= minSupport) {
+    _Line? bestLine;
+    var bestCount = 0;
+    for (var t = 0; t < 400; t++) {
+      final a = remaining[random.nextInt(remaining.length)];
+      final b = remaining[random.nextInt(remaining.length)];
+      if (distance(a, b) < 0.05 * size) continue;
+      final line = _Line.through(a, b);
+      var count = 0;
+      for (final p in remaining) {
+        if (line.distanceTo(p) <= tolerance) count++;
+      }
+      if (count > bestCount) {
+        bestCount = count;
+        bestLine = line;
+      }
+    }
+    if (bestLine == null || bestCount < minSupport) break;
+    final inliers = [
+      for (final p in remaining)
+        if (bestLine.distanceTo(p) <= tolerance) p,
+    ];
+    final fitted = _Line.fit(inliers);
+    lines.add(fitted);
+    remaining = [
+      for (final p in remaining)
+        if (fitted.distanceTo(p) > 2 * tolerance) p,
+    ];
+  }
+  if (lines.length < 4) return null;
+
+  // Two roughly parallel pairs: the strongest line, the strongest one
+  // across it, and the strongest of the rest on each side.
+  final first = lines.first;
+  bool across(_Line a, _Line b) => a.angleTo(b) > 45;
+  final crossing = lines.where((l) => across(l, first)).toList();
+  final along = lines.skip(1).where((l) => !across(l, first)).toList();
+  if (crossing.length < 2 || along.isEmpty) return null;
+  final a1 = first;
+  final b1 = crossing[0];
+  // The partner must be far enough away to be the opposite side.
+  final a2 = along.firstWhere(
+    (l) => l.separationFrom(a1) > 0.2 * size,
+    orElse: () => a1,
   );
+  final b2 = crossing
+      .skip(1)
+      .firstWhere((l) => l.separationFrom(b1) > 0.2 * size, orElse: () => b1);
+  if (identical(a2, a1) || identical(b2, b1)) return null;
+
+  final points = <(double, double)>[];
+  for (final a in [a1, a2]) {
+    for (final b in [b1, b2]) {
+      final p = a.intersect(b);
+      if (p == null) return null;
+      if (p.$1 < -2 || p.$2 < -2 || p.$1 > w + 1 || p.$2 > h + 1) return null;
+      points.add((p.$1.clamp(0.0, w - 1.0), p.$2.clamp(0.0, h - 1.0)));
+    }
+  }
+  final ordered = _orderCorners(points);
+  if (ordered.toSet().length != 4) return null;
+  final hull = convexHull(ordered);
+  if (hull.length != 4) return null;
+  return ordered;
+}
+
+/// A straight line a·x + b·y = c with (a, b) of length 1.
+class _Line {
+  _Line(this.a, this.b, this.c);
+
+  factory _Line.through((double, double) p, (double, double) q) {
+    final dx = q.$1 - p.$1;
+    final dy = q.$2 - p.$2;
+    final len = math.sqrt(dx * dx + dy * dy);
+    final a = -dy / len;
+    final b = dx / len;
+    return _Line(a, b, a * p.$1 + b * p.$2);
+  }
+
+  /// Least-squares fit (perpendicular distances) to [points].
+  factory _Line.fit(List<(double, double)> points) {
+    var mx = 0.0, my = 0.0;
+    for (final p in points) {
+      mx += p.$1;
+      my += p.$2;
+    }
+    mx /= points.length;
+    my /= points.length;
+    var sxx = 0.0, sxy = 0.0, syy = 0.0;
+    for (final p in points) {
+      final dx = p.$1 - mx;
+      final dy = p.$2 - my;
+      sxx += dx * dx;
+      sxy += dx * dy;
+      syy += dy * dy;
+    }
+    // Direction of the line = main axis of the points.
+    final theta = 0.5 * math.atan2(2 * sxy, sxx - syy);
+    final a = -math.sin(theta);
+    final b = math.cos(theta);
+    return _Line(a, b, a * mx + b * my);
+  }
+
+  final double a, b, c;
+
+  double distanceTo((double, double) p) => (a * p.$1 + b * p.$2 - c).abs();
+
+  /// Angle between the lines, 0–90 degrees.
+  double angleTo(_Line o) {
+    final cos = (a * o.a + b * o.b).abs().clamp(0.0, 1.0);
+    return math.acos(cos) * 180 / math.pi;
+  }
+
+  /// Distance between two roughly parallel lines.
+  double separationFrom(_Line o) {
+    final sameWay = a * o.a + b * o.b >= 0;
+    return (c - (sameWay ? o.c : -o.c)).abs();
+  }
+
+  (double, double)? intersect(_Line o) {
+    final det = a * o.b - b * o.a;
+    if (det.abs() < 1e-9) return null;
+    return ((c * o.b - b * o.c) / det, (a * o.c - c * o.a) / det);
+  }
 }
 
 /// Cuts out the page and straightens it (perspective correction). The
@@ -500,9 +689,12 @@ void _open(Uint8List mask, int w, int h, int k) =>
     mask.setAll(0, _dilate(_erode(mask, w, h, k), w, h, k));
 
 class _Component {
-  _Component(this.area, this.boundary, this.perimeter);
+  _Component(this.area, this.boundary, this.perimeter, this.outline);
   final int area;
   final List<(double, double)> boundary;
+
+  /// The outer outline's pixels, in order around the region.
+  final List<(double, double)> outline;
 
   /// Length of the outer outline, pixel to pixel (like OpenCV's arcLength
   /// of its contour).
@@ -564,18 +756,20 @@ _Component? _largestComponent(Uint8List mask, int w, int h) {
       if (edge) boundary.add((x.toDouble(), y.toDouble()));
     }
   }
-  return _Component(
-    bestArea,
-    boundary,
-    _outlineLength(labels, bestLabel, w, h),
-  );
+  final (length, outline) = _traceOutline(labels, bestLabel, w, h);
+  return _Component(bestArea, boundary, length, outline);
 }
 
 /// Walks once around the outside of region [label] (Moore neighbour
-/// tracing) and returns the distance travelled.
-double _outlineLength(Int32List labels, int label, int w, int h) {
+/// tracing) and returns the distance travelled and the pixels visited.
+(double, List<(double, double)>) _traceOutline(
+  Int32List labels,
+  int label,
+  int w,
+  int h,
+) {
   final start = labels.indexOf(label);
-  if (start < 0) return 0;
+  if (start < 0) return (0, const []);
   // Clockwise on screen, starting east.
   const dx = [1, 1, 0, -1, -1, -1, 0, 1];
   const dy = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -595,7 +789,8 @@ double _outlineLength(Int32List labels, int label, int w, int h) {
   // Pixels west, north-west, north and north-east of the first pixel are
   // outside the region, so the search can start looking west.
   final firstDir = step(sx, sy, 4);
-  if (firstDir == null) return 0;
+  final points = <(double, double)>[(sx.toDouble(), sy.toDouble())];
+  if (firstDir == null) return (0, points);
   var x = sx;
   var y = sy;
   var d = firstDir;
@@ -606,9 +801,10 @@ double _outlineLength(Int32List labels, int label, int w, int h) {
     length += d.isOdd ? math.sqrt2 : 1;
     final next = step(x, y, (d + (d.isEven ? 7 : 6)) % 8)!;
     if (x == sx && y == sy && next == firstDir) break;
+    points.add((x.toDouble(), y.toDouble()));
     d = next;
   }
-  return length;
+  return (length, points);
 }
 
 /// Top-left, top-right, bottom-right, bottom-left.

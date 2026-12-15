@@ -27,6 +27,7 @@ Future<void> main() async {
     analyze: backgroundAnalyzer(imaging),
     email: GmailProvider(webClientId: googleWebClientId),
     checkDuplicates: backgroundDuplicateChecker(imaging.duplicates),
+    render: backgroundRenderer(imaging),
     imaging: imaging,
   );
 

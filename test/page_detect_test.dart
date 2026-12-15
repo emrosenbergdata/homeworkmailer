@@ -89,6 +89,30 @@ void main() {
       expectCorners(found.corners, corners, 960, 1280);
     });
 
+    test('is not fooled by glare joined to the page', () {
+      const corners = [
+        (180.0, 200.0),
+        (760.0, 220.0),
+        (790.0, 1000.0),
+        (160.0, 1020.0),
+      ];
+      final photo = photoWithPage(960, 1280, corners);
+      // A bright, ragged patch of glare on the table, touching the page's
+      // lower right side.
+      for (var i = 0; i < 4; i++) {
+        img.fillCircle(
+          photo,
+          x: 800 + (i % 3) * 40,
+          y: 900 + i * 22,
+          radius: 45 + (i * 7) % 20,
+          color: img.ColorRgb8(222, 220, 214),
+        );
+      }
+      final found = detectPage(photo);
+      expect(found.find, PageFind.found);
+      expectCorners(found.corners, corners, 960, 1280);
+    });
+
     test('warns when the page runs off the photo', () {
       // The bottom of the page is cut off by the photo's bottom edge.
       const corners = [

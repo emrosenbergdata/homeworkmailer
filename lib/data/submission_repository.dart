@@ -241,8 +241,17 @@ class SubmissionRepository {
     return rows.map(SubmissionPage.fromRow).toList();
   }
 
-  Map<String, Object?> _pageValues(String originalPath, PageAnalysis? a) => {
+  Map<String, Object?> _pageValues(
+    String originalPath,
+    PageAnalysis? a,
+    String? processedPath,
+  ) => {
     'original_path': originalPath,
+    'processed_path': a != null && a.processed ? processedPath : null,
+    'page_find': a?.pageFind.name,
+    'page_corners': a?.corners?.toJson(),
+    'quarter_turns': 0,
+    'use_original': 0,
     'width': a?.width,
     'height': a?.height,
     'blur_score': a?.metrics.blurScore,
@@ -269,8 +278,9 @@ class SubmissionRepository {
   Future<int> addPage(
     int submissionId,
     String originalPath,
-    PageAnalysis? analysis,
-  ) async {
+    PageAnalysis? analysis, {
+    String? processedPath,
+  }) async {
     final id = await _db.transaction((txn) async {
       final next = await txn.rawQuery(
         'SELECT COALESCE(MAX(page_number), 0) + 1 AS next '
@@ -280,7 +290,7 @@ class SubmissionRepository {
       return txn.insert('submission_pages', {
         'submission_id': submissionId,
         'page_number': next.first['next'],
-        ..._pageValues(originalPath, analysis),
+        ..._pageValues(originalPath, analysis, processedPath),
       });
     });
     await _update(submissionId, const {});
@@ -292,8 +302,9 @@ class SubmissionRepository {
   Future<int> replacePage(
     SubmissionPage old,
     String originalPath,
-    PageAnalysis? analysis,
-  ) async {
+    PageAnalysis? analysis, {
+    String? processedPath,
+  }) async {
     final id = await _db.transaction((txn) async {
       await txn.delete(
         'submission_pages',
@@ -303,11 +314,34 @@ class SubmissionRepository {
       return txn.insert('submission_pages', {
         'submission_id': old.submissionId,
         'page_number': old.pageNumber,
-        ..._pageValues(originalPath, analysis),
+        ..._pageValues(originalPath, analysis, processedPath),
       });
     });
     await _update(old.submissionId, const {});
     return id;
+  }
+
+  /// Saves a new cropped/turned copy of a page, or the choice to use the
+  /// original photo.
+  Future<void> updatePageImage(
+    SubmissionPage page, {
+    required String? processedPath,
+    required PageCorners? corners,
+    required int quarterTurns,
+    required bool useOriginal,
+  }) async {
+    await _db.update(
+      'submission_pages',
+      {
+        'processed_path': processedPath,
+        'page_corners': corners?.toJson(),
+        'quarter_turns': quarterTurns,
+        'use_original': useOriginal ? 1 : 0,
+      },
+      where: 'id = ?',
+      whereArgs: [page.id],
+    );
+    await _update(page.submissionId, const {});
   }
 
   /// Removes a page record and renumbers the rest (not the image file).

@@ -11,7 +11,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String fileName = 'homeworkmailer.db';
 
   static Future<AppDatabase> open({
@@ -173,5 +173,15 @@ const Map<int, List<String>> _migrations = {
     SELECT id, sent_at, provider_message_id, to_recipients, cc_recipients, 0
     FROM submissions WHERE status = 'sent' AND sent_at IS NOT NULL''',
     'ALTER TABLE submissions ADD COLUMN resending INTEGER NOT NULL DEFAULT 0',
+  ],
+  // Cropped and straightened pages: processed_path (already there) is the
+  // derived copy; the original photo is never changed.
+  6: [
+    'ALTER TABLE submission_pages ADD COLUMN page_find TEXT',
+    'ALTER TABLE submission_pages ADD COLUMN page_corners TEXT',
+    'ALTER TABLE submission_pages ADD COLUMN quarter_turns INTEGER NOT NULL '
+        'DEFAULT 0',
+    'ALTER TABLE submission_pages ADD COLUMN use_original INTEGER NOT NULL '
+        'DEFAULT 0',
   ],
 };

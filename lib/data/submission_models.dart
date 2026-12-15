@@ -152,6 +152,11 @@ class SubmissionPage {
     this.height,
     this.metrics,
     this.features,
+    this.processedPath,
+    this.pageFind,
+    this.corners,
+    this.quarterTurns = 0,
+    this.useOriginal = false,
   });
 
   factory SubmissionPage.fromRow(Map<String, Object?> row) {
@@ -179,6 +184,17 @@ class SubmissionPage {
       features: rawFeatures is List<int>
           ? PageFeatures.decode(Uint8List.fromList(rawFeatures))
           : null,
+      processedPath: row['processed_path'] as String?,
+      pageFind: switch (row['page_find']) {
+        final String name => PageFind.values.asNameMap()[name],
+        _ => null,
+      },
+      corners: switch (row['page_corners']) {
+        final String json => PageCorners.fromJson(json),
+        _ => null,
+      },
+      quarterTurns: row['quarter_turns'] as int? ?? 0,
+      useOriginal: row['use_original'] == 1,
     );
   }
 
@@ -200,6 +216,28 @@ class SubmissionPage {
 
   /// Null if the photo couldn't be analyzed.
   final PageFeatures? features;
+
+  /// Cropped/straightened/turned copy of the photo (relative path), if any.
+  final String? processedPath;
+
+  /// How sure the page finder was; null if it hasn't run.
+  final PageFind? pageFind;
+
+  /// The page's outline in the original photo, found or set by hand.
+  final PageCorners? corners;
+
+  /// Clockwise quarter turns applied to [processedPath].
+  final int quarterTurns;
+
+  /// The student chose to send the photo as taken.
+  final bool useOriginal;
+
+  /// The image shown and sent for this page.
+  String get pagePath =>
+      processedPath != null && !useOriginal ? processedPath! : originalPath;
+
+  /// The cleaned-up copy is the one being used.
+  bool get isProcessed => pagePath != originalPath;
 
   bool get hasFailedQuality => issues.any((i) => i.isFail);
 

@@ -20,10 +20,13 @@ import 'support/fakes.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Fake analysis: the "photo" file's text decides the result, e.g. "A" and
-/// "A" are duplicates, "B" is different, "blurry" fails, "broken" throws.
-Future<PageAnalysis> fakeAnalyze(String path) async {
+/// "A" are duplicates, "B" is different, "blurry" fails, "broken" throws,
+/// and text starting with "page" gets a cropped copy.
+Future<PageAnalysis> fakeAnalyze(String path, String processedPath) async {
   final content = await File(path).readAsString();
   if (content == 'broken') throw const FormatException('bad image');
+  final crops = content.startsWith('page');
+  if (crops) await File(processedPath).writeAsString('cropped $content');
   final seed = content.codeUnits.fold<int>(0, (a, b) => a * 31 + b) & 0xff;
   // Random points: the same content gives identical points (a match),
   // different content gives unrelated ones.
@@ -53,8 +56,29 @@ Future<PageAnalysis> fakeAnalyze(String path) async {
         for (var i = 0; i < count * 8; i++) random.nextInt(1 << 32),
       ]),
     ),
+    pageFind: crops ? PageFind.found : PageFind.none,
+    corners: crops ? pageOutline : null,
+    processed: crops,
   );
 }
+
+final pageOutline = PageCorners(const [
+  (0.1, 0.1),
+  (0.9, 0.1),
+  (0.9, 0.9),
+  (0.1, 0.9),
+]);
+
+/// Renders by writing what was asked for into the file.
+Future<void> fakeRender(
+  String path,
+  String outPath,
+  PageCorners corners,
+  int quarterTurns,
+) => File(outPath).writeAsString(
+  '${File(path).readAsStringSync()} turned $quarterTurns '
+  '${corners.toJson()}',
+);
 
 void main() {
   late AppDatabase database;
@@ -90,16 +114,18 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  Future<AssignmentSession> openSession() => AssignmentSession.open(
-    submissionId,
-    repository: repo,
-    services: Services(
-      images: images,
-      speaker: RecordingSpeaker(),
-      analyze: fakeAnalyze,
-      email: FakeEmailProvider(),
-    ),
-  );
+  Future<AssignmentSession> openSession({PageRenderer render = fakeRender}) =>
+      AssignmentSession.open(
+        submissionId,
+        repository: repo,
+        services: Services(
+          images: images,
+          speaker: RecordingSpeaker(),
+          analyze: fakeAnalyze,
+          email: FakeEmailProvider(),
+          render: render,
+        ),
+      );
 
   /// Writes a fake camera photo containing [content].
   Future<String> photo(String content) async {
@@ -117,6 +143,121 @@ void main() {
     final stored = File(session.imagePath(session.pages.first));
     expect(stored.existsSync(), isTrue);
     expect(p.isWithin(images.root.path, stored.path), isTrue);
+  });
+
+  group('cleaned-up pages', () {
+    test('a found page is cropped; the photo as taken is kept', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('page one'));
+      final page = session.pages.single;
+
+      expect(page.isProcessed, isTrue);
+      expect(
+        File(session.imagePath(page)).readAsStringSync(),
+        'cropped page one',
+      );
+      expect(
+        File(session.originalImagePath(page)).readAsStringSync(),
+        'page one',
+      );
+
+      await session.setUseOriginal(page, true);
+      expect(
+        session.imagePath(session.pages.single),
+        session.originalImagePath(page),
+      );
+      await session.setUseOriginal(session.pages.single, false);
+      expect(session.pages.single.isProcessed, isTrue);
+    });
+
+    test('a page with no clear outline is used as taken', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('A'));
+      final page = session.pages.single;
+      expect(page.isProcessed, isFalse);
+      expect(page.processedPath, isNull);
+      expect(session.imagePath(page), session.originalImagePath(page));
+    });
+
+    test('turning keeps the crop and replaces the previous copy', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('page one'));
+      final before = session.imagePath(session.pages.single);
+
+      await session.rotate(session.pages.single);
+      await session.rotate(session.pages.single);
+      final page = session.pages.single;
+
+      expect(page.quarterTurns, 2);
+      expect(
+        File(session.imagePath(page)).readAsStringSync(),
+        'page one turned 2 ${pageOutline.toJson()}',
+      );
+      expect(File(before).existsSync(), isFalse);
+      expect(File(session.originalImagePath(page)).existsSync(), isTrue);
+    });
+
+    test('turning a photo used as taken turns the whole photo', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('A'));
+      await session.rotate(session.pages.single);
+      final page = session.pages.single;
+      expect(
+        File(session.imagePath(page)).readAsStringSync(),
+        'A turned 1 ${PageCorners.full.toJson()}',
+      );
+    });
+
+    test('cropping by hand saves the new outline', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('B'));
+      final corners = PageCorners(const [
+        (0.2, 0.1),
+        (0.8, 0.1),
+        (0.9, 0.9),
+        (0.1, 0.9),
+      ]);
+      await session.crop(session.pages.single, corners);
+
+      final page = session.pages.single;
+      expect(page.isProcessed, isTrue);
+      expect(page.corners!.points, corners.points);
+      // Still there after reopening.
+      final reopened = await openSession();
+      expect(reopened.pages.single.corners!.points, corners.points);
+    });
+
+    test('a failed edit leaves the page as it was', () async {
+      final session = await openSession(
+        render: (a, b, c, d) async {
+          await File(b).writeAsString('half');
+          throw const FormatException('bad image');
+        },
+      );
+      await session.addCapture(await photo('page one'));
+      final before = session.pages.single;
+
+      await expectLater(session.rotate(before), throwsFormatException);
+
+      final after = session.pages.single;
+      expect(after.processedPath, before.processedPath);
+      expect(after.quarterTurns, 0);
+      // Nothing left over except the photo and its cropped copy.
+      final files = images.root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((f) => p.basename(f.path));
+      expect(files, hasLength(2));
+    });
+
+    test('deleting a page removes its cropped copy too', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('page one'));
+      final page = session.pages.single;
+      final copy = session.imagePath(page);
+      await session.deletePage(page);
+      expect(File(copy).existsSync(), isFalse);
+    });
   });
 
   test('a repeated page is flagged and can be kept on purpose', () async {

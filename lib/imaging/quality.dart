@@ -44,7 +44,16 @@ class QualityMetrics {
   final double contrast;
 }
 
-enum QualityIssueKind { blurry, tooDark, tooBright, lowContrast, notChecked }
+enum QualityIssueKind {
+  blurry,
+  tooDark,
+  tooBright,
+  lowContrast,
+  notChecked,
+
+  /// The page runs off the edge of the photo, so part may be missing.
+  touchesEdge,
+}
 
 enum IssueSeverity { warning, fail }
 
@@ -87,6 +96,9 @@ class QualityIssue {
       case QualityIssueKind.lowContrast:
         return 'Page $pageNumber looks faded. Check that the writing is '
             'readable.';
+      case QualityIssueKind.touchesEdge:
+        return 'Page $pageNumber may be cut off at the edge of the photo. '
+            'Check that nothing is missing, or retake it.';
       case QualityIssueKind.notChecked:
         return 'Page $pageNumber couldn’t be checked automatically. Look at '
             'it to make sure it’s readable.';
