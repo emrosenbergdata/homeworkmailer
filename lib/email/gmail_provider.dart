@@ -3,6 +3,7 @@ import 'package:google_sign_in_platform_interface/google_sign_in_platform_interf
 
 import '../domain/email_address.dart';
 import 'email_provider.dart';
+import 'gmail_api.dart';
 
 /// Gmail through Google sign-in and the Gmail API (spec §2.2).
 ///
@@ -11,11 +12,13 @@ import 'email_provider.dart';
 /// on the phone keeps the sign-in and tokens; the app never sees a password
 /// and stores no token itself.
 class GmailProvider implements EmailProvider {
-  GmailProvider({required this.webClientId});
+  GmailProvider({required this.webClientId, GmailApi? api})
+    : _api = api ?? GmailApi();
 
   /// The "Web application" OAuth client id from Google Cloud. Android's
   /// sign-in needs it; it is public, not a secret.
   final String webClientId;
+  final GmailApi _api;
 
   static const sendScope = 'https://www.googleapis.com/auth/gmail.send';
 
@@ -86,6 +89,37 @@ class GmailProvider implements EmailProvider {
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       throw EmailAuthException(_failureFor(e.code), e.description);
+    }
+  }
+
+  @override
+  Future<String?> send(EmailAccount account, List<int> mimeMessage) async {
+    final String? token;
+    try {
+      token = await accessToken(account, prompt: false);
+    } on EmailAuthException catch (e) {
+      throw EmailSendException(
+        e.failure == EmailAuthFailure.unavailable
+            ? SendFailure.offline
+            : SendFailure.needsReconnect,
+        e.failure.name,
+      );
+    }
+    if (token == null) {
+      throw const EmailSendException(SendFailure.needsReconnect);
+    }
+    try {
+      return await _api.send(token, mimeMessage);
+    } on EmailSendException catch (e) {
+      if (e.failure != SendFailure.needsReconnect) rethrow;
+      // The token may simply have expired. Gmail rejected the request, so
+      // nothing was sent: get a fresh token and try once more.
+      await GoogleSignIn.instance.authorizationClient.clearAuthorizationToken(
+        accessToken: token,
+      );
+      final fresh = await accessToken(account, prompt: false);
+      if (fresh == null) rethrow;
+      return _api.send(fresh, mimeMessage);
     }
   }
 

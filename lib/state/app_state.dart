@@ -118,6 +118,7 @@ class AppState extends ChangeNotifier {
     _voiceEnabled = await _settings.get(_voiceEnabledKey) != 'false';
     _speechRate =
         double.tryParse(await _settings.get(_speechRateKey) ?? '') ?? 0.5;
+    await submissions.recoverInterruptedSends();
     _unsent = await submissions.listUnsent();
     notifyListeners();
   }

@@ -26,6 +26,18 @@ class FakeEmailProvider implements EmailProvider {
   @override
   Future<bool> canSend(EmailAccount account) async => sendAllowed;
 
+  /// Messages "sent", and what the next sends should do (null = succeed).
+  final sent = <List<int>>[];
+  final sendResults = <SendFailure?>[];
+
+  @override
+  Future<String?> send(EmailAccount account, List<int> mimeMessage) async {
+    final failure = sendResults.isEmpty ? null : sendResults.removeAt(0);
+    if (failure != null) throw EmailSendException(failure);
+    sent.add(mimeMessage);
+    return 'gmail-id-${sent.length}';
+  }
+
   @override
   Future<void> disconnect(EmailAccount account) async =>
       disconnected.add(account.email);

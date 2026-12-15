@@ -20,6 +20,15 @@ class Submission {
     required this.confirmedDuplicates,
     required this.createdAt,
     this.pageCount = 0,
+    this.senderEmail,
+    this.toRecipients = const [],
+    this.ccRecipients = const [],
+    this.sendAttempts = 0,
+    this.lastError,
+    this.rfcMessageId,
+    this.sentAt,
+    this.providerMessageId,
+    this.updatedAt,
   });
 
   factory Submission.fromRow(Map<String, Object?> row) => Submission(
@@ -34,6 +43,23 @@ class Submission {
     confirmedDuplicates: _stringList(row['confirmed_duplicates']).toSet(),
     createdAt: DateTime.parse(row['created_at']! as String),
     pageCount: (row['page_count'] as int?) ?? 0,
+    senderEmail: row['sender_email'] as String?,
+    toRecipients: row['to_recipients'] == null
+        ? const []
+        : _stringList(row['to_recipients']),
+    ccRecipients: row['cc_recipients'] == null
+        ? const []
+        : _stringList(row['cc_recipients']),
+    sendAttempts: (row['send_attempts'] as int?) ?? 0,
+    lastError: row['last_error'] as String?,
+    rfcMessageId: row['rfc_message_id'] as String?,
+    sentAt: row['sent_at'] == null
+        ? null
+        : DateTime.parse(row['sent_at']! as String),
+    providerMessageId: row['provider_message_id'] as String?,
+    updatedAt: row['updated_at'] == null
+        ? null
+        : DateTime.parse(row['updated_at']! as String),
   );
 
   final int id;
@@ -57,6 +83,23 @@ class Submission {
 
   /// Number of photographed pages (filled in by list queries).
   final int pageCount;
+
+  // Filled in when sending starts (a snapshot, so history shows who it
+  // actually went to even if settings change later).
+  final String? senderEmail;
+  final List<String> toRecipients;
+  final List<String> ccRecipients;
+  final int sendAttempts;
+
+  /// Why the last attempt failed: a [SendFailure] name, or another short
+  /// code. Never contains personal data.
+  final String? lastError;
+  final String? rfcMessageId;
+  final DateTime? sentAt;
+
+  /// Gmail's id for the sent message; null if it was marked sent by hand.
+  final String? providerMessageId;
+  final DateTime? updatedAt;
 }
 
 List<String> _stringList(Object? json) =>

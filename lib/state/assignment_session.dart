@@ -115,6 +115,9 @@ class AssignmentSession extends ChangeNotifier {
     await _reload();
   }
 
+  /// Re-reads the assignment, e.g. after sending changed its status.
+  Future<void> refresh() => _reload();
+
   /// The student corrects the number of pages the assignment has.
   Future<void> setExpectedPages(int count) async {
     await _repo.setExpectedPages(_submission.id, count);

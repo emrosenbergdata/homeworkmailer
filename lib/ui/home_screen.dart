@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/submission_models.dart';
 import '../state/app_state.dart';
 import 'assignment/new_assignment_screen.dart';
 import 'assignment/open_assignment.dart';
+import 'history_screen.dart';
 import 'settings/classes_screen.dart';
 import 'settings/email_account_screen.dart';
 import 'settings/profile_screen.dart';
@@ -109,11 +111,26 @@ class HomeScreen extends StatelessWidget {
               for (final s in state.unsentSubmissions)
                 Card(
                   child: ListTile(
-                    leading: const Icon(Icons.pending_actions_outlined),
-                    title: Text('${s.className} – ${s.assignmentName}'),
-                    subtitle: Text(
-                      '${s.pageCount} of ${s.expectedPages} pages photographed',
+                    leading: Icon(
+                      switch (s.status) {
+                        SubmissionStatus.failed => Icons.error_outline,
+                        SubmissionStatus.needsAttention => Icons.help_outline,
+                        _ => Icons.pending_actions_outlined,
+                      },
+                      color:
+                          s.status == SubmissionStatus.failed ||
+                              s.status == SubmissionStatus.needsAttention
+                          ? colors.error
+                          : null,
                     ),
+                    title: Text('${s.className} – ${s.assignmentName}'),
+                    subtitle: Text(switch (s.status) {
+                      SubmissionStatus.failed => 'Not sent – tap to retry',
+                      SubmissionStatus.needsAttention =>
+                        'Not sure it was sent – tap to check',
+                      _ =>
+                        '${s.pageCount} of ${s.expectedPages} pages photographed',
+                    }),
                     onTap: () => openAssignment(context, s.id),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline),
@@ -123,6 +140,12 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
             ],
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.history),
+              label: const Text('Sent Assignments'),
+              onPressed: () => _open(context, const HistoryScreen()),
+            ),
             const SizedBox(height: kGap * 1.5),
             Text('Your classes', style: textTheme.titleMedium),
             const SizedBox(height: 8),

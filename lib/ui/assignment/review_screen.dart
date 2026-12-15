@@ -11,7 +11,10 @@ import '../../state/assignment_session.dart';
 import '../theme.dart';
 import '../widgets/announce.dart';
 import '../widgets/dialogs.dart';
+import '../../email/submission_sender.dart';
+import '../../services/services.dart';
 import 'capture_screen.dart';
+import 'send_messages.dart';
 import 'open_assignment.dart';
 
 /// Review pages, fix problems and submit (spec §3.3, §5, §15.1).
@@ -23,6 +26,101 @@ class ReviewScreen extends StatefulWidget {
 }
 
 class _ReviewScreenState extends State<ReviewScreen> {
+  bool _sending = false;
+
+  Future<void> _submit({bool afterUncertainResult = false}) async {
+    if (_sending) return;
+    final state = context.read<AppState>();
+    final services = context.read<Services>();
+    final session = context.read<AssignmentSession>();
+    final account = state.emailAccount;
+    final profile = state.profile;
+    if (account == null || profile == null) return;
+
+    setState(() => _sending = true);
+    final sender = SubmissionSender(
+      repository: state.submissions,
+      images: services.images,
+      provider: services.email,
+    );
+    final result = await sender.send(
+      submission: session.submission,
+      account: account,
+      profile: profile,
+      recipients: state.recipientsFor(session.submission),
+      afterUncertainResult: afterUncertainResult,
+    );
+    await session.refresh();
+    await state.reloadSubmissions();
+    if (!mounted) return;
+    setState(() => _sending = false);
+
+    if (result.alreadyHandled && result.status != SubmissionStatus.sent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This assignment is already sending.')),
+      );
+      return;
+    }
+    if (result.status == SubmissionStatus.sent) {
+      announce(context, 'Assignment sent.');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.check_circle, size: 48),
+          title: const Text('Sent'),
+          content: Text(
+            '$sentMessage\n\n'
+            'To: ${session.submission.toRecipients.join(', ')}',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } else {
+      final message = sendFailureMessage(session.submission.lastError);
+      announce(context, 'The assignment was not sent.');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(
+            result.status == SubmissionStatus.needsAttention
+                ? 'Not sure it was sent'
+                : 'Not sent',
+          ),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmSentByStudent() async {
+    final ok = await confirmAction(
+      context,
+      title: 'Is it in Gmail’s Sent folder?',
+      message:
+          'Only mark it as sent if you can see this email in the Gmail app '
+          'under “Sent”.',
+      confirmLabel: 'Yes, mark as sent',
+    );
+    if (!ok || !mounted) return;
+    final state = context.read<AppState>();
+    final session = context.read<AssignmentSession>();
+    await state.submissions.markSent(session.submission.id);
+    await state.reloadSubmissions();
+    if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -142,6 +240,30 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 ),
               ),
             ),
+            if (submission.status == SubmissionStatus.failed)
+              _StatusCard(
+                icon: Icons.error_outline,
+                title: 'Not sent',
+                message: sendFailureMessage(submission.lastError),
+              ),
+            if (submission.status == SubmissionStatus.needsAttention)
+              _StatusCard(
+                icon: Icons.help_outline,
+                title: 'Not sure it was sent',
+                message: sendFailureMessage(submission.lastError),
+                actions: [
+                  FilledButton(
+                    onPressed: _sending ? null : _confirmSentByStudent,
+                    child: const Text('It’s in Sent'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _sending || !validation.canSubmit
+                        ? null
+                        : () => _submit(afterUncertainResult: true),
+                    child: const Text('Send again'),
+                  ),
+                ],
+              ),
             if (!countMatches && pages.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -189,9 +311,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   children: [
                     _RecipientLine(
                       label: 'From',
-                      value: state.emailAccountConnected
-                          ? '(student account)'
-                          : 'Gmail not connected yet',
+                      value:
+                          state.emailAccount?.email ??
+                          'Gmail not connected yet',
                     ),
                     _RecipientLine(
                       label: 'To',
@@ -238,17 +360,24 @@ class _ReviewScreenState extends State<ReviewScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(kGap),
-          child: FilledButton.icon(
-            onPressed: validation.canSubmit
-                ? () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Sending is coming in the next version.'),
-                    ),
-                  )
-                : null,
-            icon: const Icon(Icons.send),
-            label: const Text('Submit Assignment'),
-          ),
+          child: submission.status == SubmissionStatus.needsAttention
+              ? const SizedBox.shrink()
+              : FilledButton.icon(
+                  onPressed: validation.canSubmit && !_sending ? _submit : null,
+                  icon: _sending
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send),
+                  label: Text(
+                    _sending
+                        ? 'Sending…'
+                        : submission.status == SubmissionStatus.failed
+                        ? 'Retry Sending'
+                        : 'Submit Assignment',
+                  ),
+                ),
         ),
       ),
     );
@@ -439,6 +568,55 @@ class _PhotoViewer extends StatelessWidget {
       body: InteractiveViewer(
         maxScale: 5,
         child: Center(child: Image.file(File(path), cacheWidth: 2000)),
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.actions = const [],
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Card(
+      color: colors.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(kGap),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: colors.onErrorContainer),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(message, style: TextStyle(color: colors.onErrorContainer)),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: actions),
+            ],
+          ],
+        ),
       ),
     );
   }

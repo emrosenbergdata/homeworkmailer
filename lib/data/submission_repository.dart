@@ -57,6 +57,86 @@ class SubmissionRepository {
   Future<void> setConfirmedDuplicates(int id, Set<String> keys) =>
       _update(id, {'confirmed_duplicates': jsonEncode(keys.toList()..sort())});
 
+  /// Sent assignments, newest first.
+  Future<List<Submission>> listSent() async {
+    final rows = await _db.rawQuery(
+      '$_selectWithCount WHERE s.status = ? ORDER BY s.sent_at DESC',
+      [SubmissionStatus.sent.name],
+    );
+    return rows.map(Submission.fromRow).toList();
+  }
+
+  // Sending. Status changes are single UPDATEs guarded by the current
+  // status, so two taps (or two screens) can never both start a send.
+
+  /// Statuses from which a new send may start. needsAttention is only
+  /// included when the student explicitly chooses "Send again".
+  static const _sendableStatuses = ['draft', 'ready', 'failed'];
+
+  /// Moves the submission to "sending" if it isn't already sending or sent.
+  /// Returns false if another send is in progress or it was already sent.
+  Future<bool> beginSending(
+    int id, {
+    required String senderEmail,
+    required List<String> to,
+    required List<String> cc,
+    required String rfcMessageId,
+    bool afterUncertainResult = false,
+  }) async {
+    final allowed = [
+      ..._sendableStatuses,
+      if (afterUncertainResult) SubmissionStatus.needsAttention.name,
+    ];
+    final changed = await _db.rawUpdate(
+      'UPDATE submissions SET status = ?, sender_email = ?, '
+      'to_recipients = ?, cc_recipients = ?, rfc_message_id = ?, '
+      'send_attempts = send_attempts + 1, last_error = NULL, updated_at = ? '
+      'WHERE id = ? AND status IN (${List.filled(allowed.length, '?').join(', ')})',
+      [
+        SubmissionStatus.sending.name,
+        senderEmail,
+        jsonEncode(to),
+        jsonEncode(cc),
+        rfcMessageId,
+        _now(),
+        id,
+        ...allowed,
+      ],
+    );
+    return changed == 1;
+  }
+
+  Future<void> markSent(int id, {String? providerMessageId}) => _update(id, {
+    'status': SubmissionStatus.sent.name,
+    'sent_at': _now(),
+    'provider_message_id': providerMessageId,
+    'last_error': null,
+  });
+
+  Future<void> markFailed(int id, String error) => _update(id, {
+    'status': SubmissionStatus.failed.name,
+    'last_error': error,
+  });
+
+  /// Sent or not is unknown; the student must check before resending.
+  Future<void> markNeedsAttention(int id, String error) => _update(id, {
+    'status': SubmissionStatus.needsAttention.name,
+    'last_error': error,
+  });
+
+  /// After a crash or the app being closed mid-send, the outcome is
+  /// unknown. Called at startup.
+  Future<void> recoverInterruptedSends() => _db.update(
+    'submissions',
+    {
+      'status': SubmissionStatus.needsAttention.name,
+      'last_error': 'interrupted',
+      'updated_at': _now(),
+    },
+    where: 'status = ?',
+    whereArgs: [SubmissionStatus.sending.name],
+  );
+
   /// Changes how many pages the student says the assignment has.
   Future<void> setExpectedPages(int id, int expectedPages) {
     if (expectedPages < 1) {
