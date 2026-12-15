@@ -11,7 +11,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String fileName = 'homeworkmailer.db';
 
   static Future<AppDatabase> open({
@@ -151,5 +151,27 @@ const Map<int, List<String>> _migrations = {
         'DEFAULT 0',
     'ALTER TABLE submissions ADD COLUMN last_error TEXT',
     'ALTER TABLE submissions ADD COLUMN rfc_message_id TEXT',
+  ],
+  // Every time Gmail accepted an assignment, including resends to a teacher
+  // who lost it. "resending" guards against two resends at once.
+  5: [
+    '''
+    CREATE TABLE send_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      submission_id INTEGER NOT NULL
+        REFERENCES submissions(id) ON DELETE CASCADE,
+      sent_at TEXT NOT NULL,
+      provider_message_id TEXT,
+      to_recipients TEXT,
+      cc_recipients TEXT,
+      is_resend INTEGER NOT NULL DEFAULT 0
+    )''',
+    'CREATE INDEX idx_send_log_submission ON send_log(submission_id)',
+    '''
+    INSERT INTO send_log (submission_id, sent_at, provider_message_id,
+                          to_recipients, cc_recipients, is_resend)
+    SELECT id, sent_at, provider_message_id, to_recipients, cc_recipients, 0
+    FROM submissions WHERE status = 'sent' AND sent_at IS NOT NULL''',
+    'ALTER TABLE submissions ADD COLUMN resending INTEGER NOT NULL DEFAULT 0',
   ],
 };

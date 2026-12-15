@@ -15,7 +15,10 @@ class SubmissionRepository {
 
   static const _selectWithCount = '''
     SELECT s.*, (SELECT COUNT(*) FROM submission_pages p
-                 WHERE p.submission_id = s.id) AS page_count
+                 WHERE p.submission_id = s.id) AS page_count,
+                (SELECT COUNT(*) FROM send_log l
+                 WHERE l.submission_id = s.id AND l.is_resend = 1)
+                 AS resend_count
     FROM submissions s''';
 
   Future<int> create({
@@ -106,11 +109,73 @@ class SubmissionRepository {
     return changed == 1;
   }
 
-  Future<void> markSent(int id, {String? providerMessageId}) => _update(id, {
-    'status': SubmissionStatus.sent.name,
+  Future<void> markSent(int id, {String? providerMessageId}) async {
+    final now = _now();
+    await _db.transaction((txn) async {
+      await txn.update(
+        'submissions',
+        {
+          'status': SubmissionStatus.sent.name,
+          'sent_at': now,
+          'provider_message_id': providerMessageId,
+          'last_error': null,
+          'updated_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await txn.rawInsert(
+        'INSERT INTO send_log (submission_id, sent_at, provider_message_id, '
+        'to_recipients, cc_recipients, is_resend) '
+        'SELECT id, ?, ?, to_recipients, cc_recipients, 0 '
+        'FROM submissions WHERE id = ?',
+        [now, providerMessageId, id],
+      );
+    });
+  }
+
+  /// Every time this assignment was accepted by Gmail, oldest first.
+  Future<List<SendRecord>> sendLog(int submissionId) async {
+    final rows = await _db.query(
+      'send_log',
+      where: 'submission_id = ?',
+      whereArgs: [submissionId],
+      orderBy: 'sent_at, id',
+    );
+    return rows.map(SendRecord.fromRow).toList();
+  }
+
+  // Resending a sent assignment (the teacher lost it). The status stays
+  // "sent"; a separate flag stops two resends running at once.
+
+  Future<bool> beginResend(int id) async {
+    final changed = await _db.rawUpdate(
+      'UPDATE submissions SET resending = 1 '
+      'WHERE id = ? AND status = ? AND resending = 0',
+      [id, SubmissionStatus.sent.name],
+    );
+    return changed == 1;
+  }
+
+  Future<void> endResend(int id) => _db.update(
+    'submissions',
+    {'resending': 0},
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  Future<void> recordResend(
+    int id, {
+    required String? providerMessageId,
+    required List<String> to,
+    required List<String> cc,
+  }) => _db.insert('send_log', {
+    'submission_id': id,
     'sent_at': _now(),
     'provider_message_id': providerMessageId,
-    'last_error': null,
+    'to_recipients': jsonEncode(to),
+    'cc_recipients': jsonEncode(cc),
+    'is_resend': 1,
   });
 
   Future<void> markFailed(int id, String error) => _update(id, {
@@ -126,16 +191,21 @@ class SubmissionRepository {
 
   /// After a crash or the app being closed mid-send, the outcome is
   /// unknown. Called at startup.
-  Future<void> recoverInterruptedSends() => _db.update(
-    'submissions',
-    {
-      'status': SubmissionStatus.needsAttention.name,
-      'last_error': 'interrupted',
-      'updated_at': _now(),
-    },
-    where: 'status = ?',
-    whereArgs: [SubmissionStatus.sending.name],
-  );
+  Future<void> recoverInterruptedSends() async {
+    await _db.update(
+      'submissions',
+      {
+        'status': SubmissionStatus.needsAttention.name,
+        'last_error': 'interrupted',
+        'updated_at': _now(),
+      },
+      where: 'status = ?',
+      whereArgs: [SubmissionStatus.sending.name],
+    );
+    // An interrupted resend leaves the assignment "sent"; the student can
+    // check Gmail's Sent folder and resend again if needed.
+    await _db.update('submissions', {'resending': 0});
+  }
 
   /// Changes how many pages the student says the assignment has.
   Future<void> setExpectedPages(int id, int expectedPages) {

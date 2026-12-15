@@ -57,4 +57,14 @@ Code: `lib/email/submission_sender.dart`, `SubmissionRepository.beginSending`.
 4. Success is recorded only when Gmail returns a message id. The app then says "Gmail accepted the message for sending". It never claims the teacher received or read it.
 5. Photos are never deleted by sending. Retention rules are a later milestone.
 
+## Sending again (the teacher lost it)
+
+From **Sent Assignments → an assignment → Send again**, after a confirmation box that shows when it was first sent, To, CC, and that the teacher will get a second copy.
+
+- It goes to the **same To/CC as the first send** (stored with the assignment), even if class settings have changed since.
+- The subject starts with **"Resent:"**, and the body says it's being sent again and when it was first sent. Each resend has a new `Message-ID`.
+- A `resending` flag, set by a single guarded database update, stops two resends from running at once. Retries follow the same rules as a first send.
+- The assignment stays **Sent** whatever happens. A failed resend is only reported, and the student can try again.
+- Every accepted send, first or resend, is recorded in the `send_log` table, and the history shows them all.
+
 **Logs:** the stored failure reason (`last_error`) is a short code such as `offline` or `rateLimited`. No addresses, names, or tokens are logged or stored with it.

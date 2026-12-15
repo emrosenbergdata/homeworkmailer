@@ -334,6 +334,12 @@ void main() {
           assignmentName: 'Lab 4',
           expectedPages: 1,
         );
+        final photo = File('${temp.path}/lab4.jpg')..writeAsStringSync('x');
+        await repo.addPage(
+          other,
+          await images.importCapture(other, photo.path),
+          null,
+        );
         final r = await sender().send(
           submission: (await repo.get(other))!,
           account: account,
@@ -398,6 +404,94 @@ void main() {
       );
       expect(result.failure, SendFailure.tooLarge);
       expect(provider.sent, isEmpty);
+    });
+
+    group('send again (teacher lost it)', () {
+      Future<SendResult> resend() async {
+        final s = (await repo.get(submissionId))!;
+        return sender().resend(
+          submission: s,
+          account: account,
+          profile: profile,
+          firstSentAt: DateTime(2026, 12, 15, 10),
+        );
+      }
+
+      String decodedSubject(String mime) {
+        final header = RegExp(
+          r'Subject: (.*?)\r\n(?=\S)',
+          dotAll: true,
+        ).firstMatch(mime)!.group(1)!;
+        return RegExp(r'=\?UTF-8\?B\?([^?]*)\?=')
+            .allMatches(header)
+            .map((m) => utf8.decode(base64.decode(m.group(1)!)))
+            .join();
+      }
+
+      String decodedBody(String mime) {
+        final part = mime.split('Content-Type: text/plain; charset=UTF-8')[1];
+        final encoded = part
+            .split('\r\n\r\n')[1]
+            .split('--')
+            .first
+            .replaceAll('\r\n', '');
+        return utf8.decode(base64.decode(encoded));
+      }
+
+      test('goes to the same people, marked as resent', () async {
+        await send();
+        final result = await resend();
+        expect(result.status, SubmissionStatus.sent);
+        expect(result.failure, isNull);
+        expect(provider.sent, hasLength(2));
+
+        final mime = utf8.decode(provider.sent.last);
+        expect(decodedSubject(mime), 'Resent: Chemistry – Lab 3 – Sam Lee');
+        expect(
+          decodedBody(mime),
+          contains('I first sent it on December 15, 2026.'),
+        );
+        expect(mime, contains('To: teacher@school.org'));
+        expect(mime, contains('Cc: mom@example.com'));
+        // A new message id, so it's a separate email.
+        final first = utf8.decode(provider.sent.first);
+        String id(String m) =>
+            RegExp(r'Message-ID: <([^>]+)>').firstMatch(m)!.group(1)!;
+        expect(id(mime), isNot(id(first)));
+
+        final log = await repo.sendLog(submissionId);
+        expect(log.map((r) => r.isResend), [false, true]);
+        final s = (await repo.get(submissionId))!;
+        expect(s.status, SubmissionStatus.sent);
+        expect(s.resendCount, 1);
+      });
+
+      test('only sent assignments can be sent again', () async {
+        final result = await resend();
+        expect(result.alreadyHandled, isTrue);
+        expect(provider.sent, isEmpty);
+      });
+
+      test('two resends at once send only one email', () async {
+        await send();
+        expect(await repo.beginResend(submissionId), isTrue);
+        final second = await resend();
+        expect(second.alreadyHandled, isTrue);
+        expect(provider.sent, hasLength(1));
+        await repo.endResend(submissionId);
+        expect((await resend()).failure, isNull);
+      });
+
+      test('a failed resend keeps the assignment sent', () async {
+        await send();
+        provider.sendResults.add(SendFailure.offline);
+        final result = await resend();
+        expect(result.failure, SendFailure.offline);
+        final s = (await repo.get(submissionId))!;
+        expect(s.status, SubmissionStatus.sent);
+        expect(s.resendCount, 0);
+        expect(await repo.listUnsent(), isEmpty);
+      });
     });
 
     test('lost permission asks the student to reconnect', () async {

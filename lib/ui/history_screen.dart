@@ -2,21 +2,56 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/submission_models.dart';
+import '../domain/email_composition.dart';
+import '../email/email_provider.dart';
+import '../email/submission_sender.dart';
+import '../services/services.dart';
 import '../state/app_state.dart';
+import 'assignment/send_messages.dart';
 import 'theme.dart';
+import 'widgets/announce.dart';
+import 'widgets/dialogs.dart';
+
+const _receiptNote =
+    'This is a record of what HomeworkMailer handed to Gmail. It doesn’t '
+    'show whether the teacher received or read an email.';
 
 /// Sent assignments, newest first (spec §8).
-class HistoryScreen extends StatelessWidget {
+class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
   @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  late Future<List<Submission>> _sent;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() => _sent = context.read<AppState>().submissions.listSent();
+
+  Future<void> _open(Submission s) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => SentAssignmentScreen(submissionId: s.id),
+      ),
+    );
+    if (mounted) setState(_load);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final repo = context.read<AppState>().submissions;
     return Scaffold(
       appBar: AppBar(title: const Text('Sent Assignments')),
       body: SafeArea(
         child: FutureBuilder<List<Submission>>(
-          future: repo.listSent(),
+          future: _sent,
           builder: (context, snapshot) {
             final sent = snapshot.data;
             if (sent == null) {
@@ -37,17 +72,19 @@ class HistoryScreen extends StatelessWidget {
                       leading: const Icon(Icons.mark_email_read_outlined),
                       title: Text('${s.className} – ${s.assignmentName}'),
                       subtitle: Text(
-                        '${formatWhen(context, s.sentAt)} · '
-                        '${s.pageCount} ${s.pageCount == 1 ? 'page' : 'pages'}',
+                        [
+                          'Sent ${formatWhen(context, s.sentAt)}',
+                          if (s.resendCount == 1) 'resent once',
+                          if (s.resendCount > 1) 'resent ${s.resendCount}×',
+                        ].join(' · '),
                       ),
-                      onTap: () => _showDetails(context, s),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _open(s),
                     ),
                   ),
                 const SizedBox(height: kGap),
                 Text(
-                  'This is a record of what HomeworkMailer handed to Gmail. '
-                  'It doesn’t show whether the teacher received or read an '
-                  'email.',
+                  _receiptNote,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -57,43 +94,196 @@ class HistoryScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _showDetails(BuildContext context, Submission s) {
-    showDialog<void>(
+/// Details of one sent assignment, every time it was sent, and "Send again"
+/// for when the teacher lost it.
+class SentAssignmentScreen extends StatefulWidget {
+  const SentAssignmentScreen({super.key, required this.submissionId});
+
+  final int submissionId;
+
+  @override
+  State<SentAssignmentScreen> createState() => _SentAssignmentScreenState();
+}
+
+class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
+  Submission? _submission;
+  List<SendRecord> _log = const [];
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final repo = context.read<AppState>().submissions;
+    final submission = await repo.get(widget.submissionId);
+    final log = await repo.sendLog(widget.submissionId);
+    if (!mounted) return;
+    setState(() {
+      _submission = submission;
+      _log = log;
+    });
+  }
+
+  DateTime? get _firstSentAt =>
+      _log.isNotEmpty ? _log.first.sentAt : _submission?.sentAt;
+
+  Future<void> _sendAgain() async {
+    final s = _submission!;
+    final state = context.read<AppState>();
+    final services = context.read<Services>();
+    final account = state.emailAccount;
+    final profile = state.profile;
+    final firstSentAt = _firstSentAt;
+    if (account == null || profile == null || firstSentAt == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connect the student’s Gmail in Settings first.'),
+        ),
+      );
+      return;
+    }
+
+    final differentSender =
+        s.senderEmail != null && s.senderEmail != account.email;
+    final ok = await confirmAction(
+      context,
+      title: 'Send this assignment again?',
+      message: [
+        'You first sent it on ${longDate(firstSentAt)}.',
+        'To: ${s.toRecipients.join(', ')}',
+        if (s.ccRecipients.isNotEmpty) 'CC: ${s.ccRecipients.join(', ')}',
+        if (differentSender)
+          'It will be sent from ${account.email} (the first time it was '
+              'sent from ${s.senderEmail}).',
+        'The teacher will get a second copy. The subject will start with '
+            '“Resent:” and the email will say it’s being sent again.',
+      ].join('\n\n'),
+      confirmLabel: 'Send again',
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _sending = true);
+    final result =
+        await SubmissionSender(
+          repository: state.submissions,
+          images: services.images,
+          provider: services.email,
+        ).resend(
+          submission: s,
+          account: account,
+          profile: profile,
+          firstSentAt: firstSentAt,
+        );
+    await _load();
+    if (!mounted) return;
+    setState(() => _sending = false);
+
+    final String title;
+    final String message;
+    if (result.alreadyHandled) {
+      title = 'Already sending';
+      message = 'This assignment is already being sent again.';
+    } else if (result.failure == null) {
+      title = 'Sent again';
+      message = sentMessage;
+      announce(context, 'Assignment sent again.');
+    } else if (result.photosMissing) {
+      title = 'Not sent';
+      message =
+          'The photos for this assignment are no longer on this phone, so it '
+          'can’t be sent again.';
+    } else {
+      title = result.failure == SendFailure.ambiguous
+          ? 'Not sure it was sent'
+          : 'Not sent';
+      message = sendFailureMessage(result.failure!.name)
+          .replaceAll('“Retry Sending”', '“Send again”');
+    }
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('${s.className} – ${s.assignmentName}'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Detail('Sent', formatWhen(context, s.sentAt)),
-              _Detail('From', s.senderEmail ?? '–'),
-              _Detail('To', s.toRecipients.join(', ')),
-              _Detail(
-                'CC',
-                s.ccRecipients.isEmpty ? 'No one' : s.ccRecipients.join(', '),
-              ),
-              _Detail('Pages', '${s.pageCount} of ${s.expectedPages}'),
-              _Detail(
-                'Gmail message id',
-                s.providerMessageId ?? 'None (marked as sent by the student)',
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Gmail accepted this message for sending. That doesn’t '
-                'confirm the teacher received or read it.',
-              ),
-            ],
-          ),
-        ),
+        title: Text(title),
+        content: Text(message),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
+            child: const Text('OK'),
           ),
         ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _submission;
+    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sent Assignment')),
+      body: SafeArea(
+        child: s == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(kGap),
+                children: [
+                  Text(
+                    '${s.className} – ${s.assignmentName}',
+                    style: textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: kGap),
+                  _Detail('From', s.senderEmail ?? '–'),
+                  _Detail('To', s.toRecipients.join(', ')),
+                  _Detail(
+                    'CC',
+                    s.ccRecipients.isEmpty
+                        ? 'No one'
+                        : s.ccRecipients.join(', '),
+                  ),
+                  _Detail('Pages', '${s.pageCount}'),
+                  const SizedBox(height: kGap),
+                  Text('Sent', style: textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  for (final record in _log)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        record.isResend ? Icons.replay : Icons.send_outlined,
+                      ),
+                      title: Text(
+                        '${record.isResend ? 'Sent again' : 'Sent'} '
+                        '${formatWhen(context, record.sentAt)}',
+                      ),
+                      subtitle: Text(
+                        record.providerMessageId == null
+                            ? 'Marked as sent by the student'
+                            : 'Accepted by Gmail',
+                      ),
+                    ),
+                  const SizedBox(height: kGap),
+                  FilledButton.tonalIcon(
+                    onPressed: _sending ? null : _sendAgain,
+                    icon: _sending
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.forward_to_inbox),
+                    label: Text(_sending ? 'Sending…' : 'Send again'),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Use this if the teacher says they didn’t get it.',
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: kGap),
+                  Text(_receiptNote, style: textTheme.bodySmall),
+                ],
+              ),
       ),
     );
   }

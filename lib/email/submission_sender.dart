@@ -12,7 +12,12 @@ import 'email_provider.dart';
 
 /// What happened when the student tapped Submit.
 class SendResult {
-  const SendResult(this.status, {this.failure, this.alreadyHandled = false});
+  const SendResult(
+    this.status, {
+    this.failure,
+    this.alreadyHandled = false,
+    this.photosMissing = false,
+  });
 
   /// The submission's status afterwards.
   final SubmissionStatus status;
@@ -22,6 +27,9 @@ class SendResult {
 
   /// Nothing was done because a send was already running or finished.
   final bool alreadyHandled;
+
+  /// A resend couldn't find the photos (e.g. they were deleted).
+  final bool photosMissing;
 }
 
 /// Sends one assignment through the student's provider (spec §7).
@@ -96,36 +104,105 @@ class SubmissionSender {
       );
     }
 
-    final mime = email.toMime();
+    final (providerId, failure) = await _deliver(account, email.toMime());
+    if (failure == null) {
+      try {
+        await _repo.markSent(id, providerMessageId: providerId);
+      } on Object {
+        // Sent, but recording it failed; don't let it look unsent.
+        await _repo.markNeedsAttention(id, SendFailure.ambiguous.name);
+        return const SendResult(
+          SubmissionStatus.needsAttention,
+          failure: SendFailure.ambiguous,
+        );
+      }
+      return const SendResult(SubmissionStatus.sent);
+    }
+    if (failure == SendFailure.ambiguous) {
+      await _repo.markNeedsAttention(id, failure.name);
+      return SendResult(SubmissionStatus.needsAttention, failure: failure);
+    }
+    await _repo.markFailed(id, failure.name);
+    return SendResult(SubmissionStatus.failed, failure: failure);
+  }
+
+  /// Sends an already-sent assignment again, e.g. because the teacher lost
+  /// it. Goes to the same To/CC as the first send, with "Resent:" in the
+  /// subject and a note in the body. The assignment stays "sent" whatever
+  /// happens; a failure is only reported.
+  Future<SendResult> resend({
+    required Submission submission,
+    required EmailAccount account,
+    required StudentProfile profile,
+    required DateTime firstSentAt,
+  }) async {
+    final id = submission.id;
+    if (!await _repo.beginResend(id)) {
+      return SendResult(submission.status, alreadyHandled: true);
+    }
+    try {
+      final OutgoingEmail email;
+      try {
+        email = await _compose(
+          submission,
+          account,
+          profile,
+          EmailRecipients(
+            to: submission.toRecipients,
+            cc: submission.ccRecipients,
+          ),
+          messageId: _newMessageId(),
+          firstSentAt: firstSentAt,
+        );
+      } on Object {
+        return const SendResult(
+          SubmissionStatus.sent,
+          failure: SendFailure.rejected,
+          photosMissing: true,
+        );
+      }
+      if (email.attachmentBytes > maxAttachmentBytes) {
+        return const SendResult(
+          SubmissionStatus.sent,
+          failure: SendFailure.tooLarge,
+        );
+      }
+      final (providerId, failure) = await _deliver(account, email.toMime());
+      if (failure == null) {
+        await _repo.recordResend(
+          id,
+          providerMessageId: providerId,
+          to: email.to,
+          cc: email.cc,
+        );
+      }
+      return SendResult(SubmissionStatus.sent, failure: failure);
+    } finally {
+      await _repo.endResend(id);
+    }
+  }
+
+  /// Hands the message to the provider, retrying only failures where it
+  /// certainly wasn't sent. Returns the provider id, or why it failed.
+  Future<(String?, SendFailure?)> _deliver(
+    EmailAccount account,
+    List<int> mime,
+  ) async {
     for (var attempt = 0; ; attempt++) {
       try {
-        final providerId = await _provider.send(account, mime);
-        await _repo.markSent(id, providerMessageId: providerId);
-        return const SendResult(SubmissionStatus.sent);
+        return (await _provider.send(account, mime), null);
       } on EmailSendException catch (e) {
         final failure = e.failure;
         final retry =
             failure.retryable &&
             failure != SendFailure.offline &&
             attempt < retryDelays.length;
-        if (retry) {
-          await _wait(retryDelays[attempt]);
-          continue;
-        }
-        if (failure == SendFailure.ambiguous) {
-          await _repo.markNeedsAttention(id, failure.name);
-          return SendResult(SubmissionStatus.needsAttention, failure: failure);
-        }
-        await _repo.markFailed(id, failure.name);
-        return SendResult(SubmissionStatus.failed, failure: failure);
+        if (!retry) return (null, failure);
+        await _wait(retryDelays[attempt]);
       } on Object {
-        // Unexpected error inside the app before or during the request:
-        // treat the outcome as unknown rather than risk a duplicate.
-        await _repo.markNeedsAttention(id, SendFailure.ambiguous.name);
-        return const SendResult(
-          SubmissionStatus.needsAttention,
-          failure: SendFailure.ambiguous,
-        );
+        // Unexpected error during the request: the outcome is unknown, so
+        // don't risk a duplicate.
+        return (null, SendFailure.ambiguous);
       }
     }
   }
@@ -138,24 +215,29 @@ class SubmissionSender {
     Submission submission,
     EmailAccount account,
     StudentProfile profile,
-    EmailRecipients recipients,
-  ) async {
+    EmailRecipients recipients, {
+    String? messageId,
+    DateTime? firstSentAt,
+  }) async {
     final pages = await _repo.pages(submission.id);
+    if (pages.isEmpty) throw StateError('No pages');
     final student = profile.fullName;
+    final subject = emailSubject(
+      className: submission.className,
+      assignmentName: submission.assignmentName,
+      studentName: student,
+    );
     return OutgoingEmail(
       from: account.email,
       fromName: student,
       to: recipients.to,
       cc: recipients.cc,
-      subject: emailSubject(
-        className: submission.className,
-        assignmentName: submission.assignmentName,
-        studentName: student,
-      ),
+      subject: firstSentAt == null ? subject : 'Resent: $subject',
       body: emailBody(
         className: submission.className,
         assignmentName: submission.assignmentName,
         studentName: student,
+        firstSentOn: firstSentAt,
       ),
       attachments: [
         for (final page in pages)
@@ -170,7 +252,7 @@ class SubmissionSender {
                 .readAsBytes(),
           ),
       ],
-      messageId: submission.rfcMessageId!,
+      messageId: messageId ?? submission.rfcMessageId!,
       date: DateTime.now(),
     );
   }

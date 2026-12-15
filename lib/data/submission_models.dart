@@ -29,6 +29,7 @@ class Submission {
     this.sentAt,
     this.providerMessageId,
     this.updatedAt,
+    this.resendCount = 0,
   });
 
   factory Submission.fromRow(Map<String, Object?> row) => Submission(
@@ -60,6 +61,7 @@ class Submission {
     updatedAt: row['updated_at'] == null
         ? null
         : DateTime.parse(row['updated_at']! as String),
+    resendCount: (row['resend_count'] as int?) ?? 0,
   );
 
   final int id;
@@ -100,10 +102,42 @@ class Submission {
   /// Gmail's id for the sent message; null if it was marked sent by hand.
   final String? providerMessageId;
   final DateTime? updatedAt;
+
+  /// Times it was sent again after the first send (filled in by queries).
+  final int resendCount;
 }
 
 List<String> _stringList(Object? json) =>
     (jsonDecode(json! as String) as List).cast<String>();
+
+/// One time Gmail accepted an assignment.
+class SendRecord {
+  const SendRecord({
+    required this.sentAt,
+    required this.isResend,
+    this.providerMessageId,
+    this.to = const [],
+    this.cc = const [],
+  });
+
+  factory SendRecord.fromRow(Map<String, Object?> row) => SendRecord(
+    sentAt: DateTime.parse(row['sent_at']! as String),
+    isResend: row['is_resend'] == 1,
+    providerMessageId: row['provider_message_id'] as String?,
+    to: row['to_recipients'] == null
+        ? const []
+        : _stringList(row['to_recipients']),
+    cc: row['cc_recipients'] == null
+        ? const []
+        : _stringList(row['cc_recipients']),
+  );
+
+  final DateTime sentAt;
+  final bool isResend;
+  final String? providerMessageId;
+  final List<String> to;
+  final List<String> cc;
+}
 
 /// One photographed page.
 class SubmissionPage {
