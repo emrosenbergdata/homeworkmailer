@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'geometry.dart';
 import 'luma.dart';
 
 /// Settings for finding distinctive points ("features") on a page photo.
@@ -494,7 +495,7 @@ FeatureMatch compareFeatures(
       pick.add(random.nextInt(n));
     }
     final idx = pick.toList();
-    final hm = _homography(
+    final hm = solveHomography(
       [for (final k in idx) ax[k]],
       [for (final k in idx) ay[k]],
       [for (final k in idx) bx[k]],
@@ -547,59 +548,4 @@ int _popCount(int x) {
   x = (x & 0x33333333) + ((x >> 2) & 0x33333333);
   x = (x + (x >> 4)) & 0x0F0F0F0F;
   return ((x * 0x01010101) & 0xFFFFFFFF) >> 24;
-}
-
-/// Perspective transform mapping 4 points (x, y) to (u, v), as
-/// [h0..h7] with h8 = 1; null if the points are degenerate.
-Float64List? _homography(
-  List<double> x,
-  List<double> y,
-  List<double> u,
-  List<double> v,
-) {
-  // 8 equations, 8 unknowns; Gaussian elimination with partial pivoting.
-  final m = List.generate(8, (_) => Float64List(9));
-  for (var i = 0; i < 4; i++) {
-    m[2 * i].setAll(0, [
-      x[i],
-      y[i],
-      1,
-      0,
-      0,
-      0,
-      -u[i] * x[i],
-      -u[i] * y[i],
-      u[i],
-    ]);
-    m[2 * i + 1].setAll(0, [
-      0,
-      0,
-      0,
-      x[i],
-      y[i],
-      1,
-      -v[i] * x[i],
-      -v[i] * y[i],
-      v[i],
-    ]);
-  }
-  for (var col = 0; col < 8; col++) {
-    var pivot = col;
-    for (var r = col + 1; r < 8; r++) {
-      if (m[r][col].abs() > m[pivot][col].abs()) pivot = r;
-    }
-    if (m[pivot][col].abs() < 1e-9) return null;
-    final tmp = m[col];
-    m[col] = m[pivot];
-    m[pivot] = tmp;
-    for (var r = 0; r < 8; r++) {
-      if (r == col) continue;
-      final f = m[r][col] / m[col][col];
-      if (f == 0) continue;
-      for (var c = col; c < 9; c++) {
-        m[r][c] -= f * m[col][c];
-      }
-    }
-  }
-  return Float64List.fromList([for (var r = 0; r < 8; r++) m[r][8] / m[r][r]]);
 }
