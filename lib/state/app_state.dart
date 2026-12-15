@@ -7,14 +7,12 @@ import '../data/submission_models.dart';
 import '../data/submission_repository.dart';
 import '../domain/email_address.dart';
 import '../domain/recipients.dart';
+import '../email/email_provider.dart';
 
 /// Something that must be fixed before an assignment can be sent.
 enum SetupIssue {
   profile('Add the student’s name.'),
-  emailAccount(
-    'Connect the student’s Gmail account (coming in a later '
-    'version).',
-  ),
+  emailAccount('Connect the student’s Gmail account.'),
   teacherEmail('Add a class with a teacher email address.');
 
   const SetupIssue(this.message);
@@ -30,6 +28,7 @@ class AppState extends ChangeNotifier {
       _classes = ClassRepository(database.db),
       _globalCc = GlobalCcRepository(database.db),
       _settings = SettingsRepository(database.db),
+      _emailAccounts = EmailAccountRepository(database.db),
       submissions = SubmissionRepository(database.db);
 
   static const _setupCompletedKey = 'setup_completed';
@@ -40,6 +39,7 @@ class AppState extends ChangeNotifier {
   final ClassRepository _classes;
   final GlobalCcRepository _globalCc;
   final SettingsRepository _settings;
+  final EmailAccountRepository _emailAccounts;
   final SubmissionRepository submissions;
 
   StudentProfile? _profile;
@@ -47,6 +47,7 @@ class AppState extends ChangeNotifier {
   List<GlobalCcRecipient> _globalCcList = const [];
   List<Submission> _unsent = const [];
   bool _setupCompleted = false;
+  EmailAccount? _emailAccount;
   bool _voiceEnabled = true;
   double _speechRate = 0.5;
 
@@ -97,8 +98,9 @@ class AppState extends ChangeNotifier {
   List<GlobalCcRecipient> get globalCc => _globalCcList;
   bool get setupCompleted => _setupCompleted;
 
-  /// Gmail connection arrives in a later milestone.
-  bool get emailAccountConnected => false;
+  /// The student's own connected sender account, if any.
+  EmailAccount? get emailAccount => _emailAccount;
+  bool get emailAccountConnected => _emailAccount != null;
 
   List<SetupIssue> get setupIssues => [
     if (_profile == null) SetupIssue.profile,
@@ -112,6 +114,7 @@ class AppState extends ChangeNotifier {
     _classList = await _classes.list();
     _globalCcList = await _globalCc.list();
     _setupCompleted = await _settings.get(_setupCompletedKey) == 'true';
+    _emailAccount = await _emailAccounts.load();
     _voiceEnabled = await _settings.get(_voiceEnabledKey) != 'false';
     _speechRate =
         double.tryParse(await _settings.get(_speechRateKey) ?? '') ?? 0.5;
@@ -136,6 +139,30 @@ class AppState extends ChangeNotifier {
     await _settings.set(_speechRateKey, '$rate');
     _speechRate = rate;
     notifyListeners();
+  }
+
+  // Sender account
+
+  Future<void> setEmailAccount(EmailAccount account) async {
+    await _emailAccounts.save(account);
+    _emailAccount = account;
+    notifyListeners();
+  }
+
+  Future<void> forgetEmailAccount() async {
+    await _emailAccounts.clear();
+    _emailAccount = null;
+    notifyListeners();
+  }
+
+  /// True if [email] is one of the CC addresses (usually a parent), which
+  /// must never be used as the sender (spec §2.2).
+  bool isCcAddress(String email) {
+    final key = EmailAddress.normalize(email);
+    return _globalCcList.any((r) => EmailAddress.normalize(r.email) == key) ||
+        _classList.any(
+          (c) => c.ccEmails.any((e) => EmailAddress.normalize(e) == key),
+        );
   }
 
   Future<void> completeSetup() async {

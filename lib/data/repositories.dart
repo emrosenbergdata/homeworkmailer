@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../email/email_provider.dart';
 import 'models.dart';
 
 String _now() => DateTime.now().toUtc().toIso8601String();
@@ -199,4 +200,41 @@ class SettingsRepository {
       'value': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
+}
+
+/// The student's connected sender account; at most one at a time.
+class EmailAccountRepository {
+  EmailAccountRepository(this._db);
+
+  final Database _db;
+
+  Future<EmailAccount?> load() async {
+    final rows = await _db.query(
+      'email_accounts',
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return EmailAccount(
+      provider: EmailProviderType.values.byName(row['provider']! as String),
+      email: row['email']! as String,
+      providerAccountId: row['provider_account_id'] as String?,
+      displayName: row['display_name'] as String?,
+    );
+  }
+
+  /// Replaces any previously connected account.
+  Future<void> save(EmailAccount account) => _db.transaction((txn) async {
+    await txn.delete('email_accounts');
+    await txn.insert('email_accounts', {
+      'provider': account.provider.name,
+      'email': account.email,
+      'provider_account_id': account.providerAccountId,
+      'display_name': account.displayName,
+      'connected_at': _now(),
+    });
+  });
+
+  Future<void> clear() => _db.delete('email_accounts');
 }

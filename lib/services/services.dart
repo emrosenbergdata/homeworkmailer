@@ -1,6 +1,7 @@
 import 'dart:isolate';
 
 import '../data/image_store.dart';
+import '../email/email_provider.dart';
 import '../imaging/features.dart';
 import '../imaging/page_analyzer.dart';
 import 'speech.dart';
@@ -36,6 +37,7 @@ class Services {
     required this.images,
     required this.speaker,
     required this.analyze,
+    required this.email,
     this.checkDuplicates = compareNow,
     this.imaging = const ImagingConfig(),
   });
@@ -43,6 +45,9 @@ class Services {
   final ImageStore images;
   final Speaker speaker;
   final PageAnalyzer analyze;
+
+  /// The provider used to connect the sender account and send.
+  final EmailProvider email;
   final DuplicateChecker checkDuplicates;
   final ImagingConfig imaging;
 }

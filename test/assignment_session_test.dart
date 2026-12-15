@@ -14,6 +14,9 @@ import 'package:homeworkmailer/services/services.dart';
 import 'package:homeworkmailer/services/speech.dart';
 import 'package:homeworkmailer/state/assignment_session.dart';
 import 'package:path/path.dart' as p;
+
+import 'support/fakes.dart';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Fake analysis: the "photo" file's text decides the result, e.g. "A" and
@@ -94,6 +97,7 @@ void main() {
       images: images,
       speaker: RecordingSpeaker(),
       analyze: fakeAnalyze,
+      email: FakeEmailProvider(),
     ),
   );
 

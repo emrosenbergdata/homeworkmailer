@@ -5,7 +5,7 @@ import '../state/app_state.dart';
 import 'assignment/new_assignment_screen.dart';
 import 'assignment/open_assignment.dart';
 import 'settings/classes_screen.dart';
-import 'settings/info_screens.dart';
+import 'settings/email_account_screen.dart';
 import 'settings/profile_screen.dart';
 import 'settings/settings_screen.dart';
 import 'theme.dart';

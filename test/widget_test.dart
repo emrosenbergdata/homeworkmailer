@@ -6,11 +6,15 @@ import 'package:homeworkmailer/app.dart';
 import 'package:homeworkmailer/data/app_database.dart';
 import 'package:homeworkmailer/data/image_store.dart';
 import 'package:homeworkmailer/data/models.dart';
+import 'package:homeworkmailer/email/email_provider.dart';
 import 'package:homeworkmailer/services/services.dart';
 import 'package:homeworkmailer/services/speech.dart';
 import 'package:homeworkmailer/state/app_state.dart';
+import 'package:homeworkmailer/ui/settings/email_account_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/fakes.dart';
 
 void main() {
   late AppDatabase database;
@@ -30,6 +34,7 @@ void main() {
   }
 
   final speaker = RecordingSpeaker();
+  final email = FakeEmailProvider();
 
   Widget app() => MultiProvider(
     providers: [
@@ -38,6 +43,7 @@ void main() {
           images: ImageStore(Directory.systemTemp),
           speaker: speaker,
           analyze: (_) => throw UnimplementedError(),
+          email: email,
         ),
       ),
       ChangeNotifierProvider<AppState>.value(value: state),
@@ -171,5 +177,102 @@ void main() {
     // Gmail isn't connected yet, so that is listed as a missing item.
     expect(find.textContaining('Gmail'), findsOneWidget);
     expect(find.text('Add the student’s name.'), findsNothing);
+  });
+
+  group('student email account', () {
+    Widget accountScreen() => MultiProvider(
+      providers: [
+        Provider<Services>.value(
+          value: Services(
+            images: ImageStore(Directory.systemTemp),
+            speaker: speaker,
+            analyze: (_) => throw UnimplementedError(),
+            email: email,
+          ),
+        ),
+        ChangeNotifierProvider<AppState>.value(value: state),
+      ],
+      child: const MaterialApp(home: EmailAccountScreen()),
+    );
+
+    setUp(() {
+      email
+        ..nextAccount = const EmailAccount(
+          provider: EmailProviderType.gmail,
+          email: 'sam@gmail.com',
+        )
+        ..failure = null
+        ..disconnected.clear();
+    });
+
+    testWidgets('connecting asks the student to confirm the account', (
+      tester,
+    ) async {
+      await openState(tester);
+      await tester.pumpWidget(accountScreen());
+      expect(find.text('Not connected'), findsOneWidget);
+
+      await tester.tap(find.text('Connect Gmail'));
+      await tester.pumpAndSettle();
+      expect(find.text('Send from this account?'), findsOneWidget);
+      expect(find.textContaining('sam@gmail.com'), findsOneWidget);
+
+      await tester.tap(find.text('Yes, it’s the student’s'));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(state.emailAccount?.email, 'sam@gmail.com');
+      expect(find.text('Ready to send'), findsOneWidget);
+      expect(find.text('Disconnect'), findsOneWidget);
+    });
+
+    testWidgets('a parent CC address is refused as the sender', (tester) async {
+      await openState(tester);
+      await tester.runAsync(() => state.addGlobalCc('parent@gmail.com'));
+      email.nextAccount = const EmailAccount(
+        provider: EmailProviderType.gmail,
+        email: 'parent@gmail.com',
+      );
+      await tester.pumpWidget(accountScreen());
+
+      await tester.tap(find.text('Connect Gmail'));
+      await tester.pumpAndSettle();
+      expect(find.text('That’s a CC address'), findsOneWidget);
+      expect(email.disconnected, ['parent@gmail.com']);
+      expect(state.emailAccount, isNull);
+    });
+
+    testWidgets('a failed sign-in explains what to do', (tester) async {
+      await openState(tester);
+      email.failure = EmailAuthFailure.permissionNotGranted;
+      await tester.pumpWidget(accountScreen());
+
+      await tester.tap(find.text('Connect Gmail'));
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t connect'), findsOneWidget);
+      expect(find.textContaining('IT administrator'), findsOneWidget);
+      expect(state.emailAccount, isNull);
+    });
+
+    testWidgets('disconnecting forgets the account', (tester) async {
+      await openState(tester);
+      await tester.runAsync(() => state.setEmailAccount(email.nextAccount!));
+      await tester.pumpWidget(accountScreen());
+      await tester.pumpAndSettle();
+      expect(find.text('sam@gmail.com'), findsOneWidget);
+
+      await tester.tap(find.text('Disconnect'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Disconnect'),
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(email.disconnected, ['sam@gmail.com']);
+      expect(state.emailAccount, isNull);
+      expect(find.text('Not connected'), findsOneWidget);
+    });
   });
 }

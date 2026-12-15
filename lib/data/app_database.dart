@@ -11,7 +11,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String fileName = 'homeworkmailer.db';
 
   static Future<AppDatabase> open({
@@ -131,4 +131,25 @@ const Map<int, List<String>> _migrations = {
   // (lib/imaging/features.dart). The old phash/dhash columns are no longer
   // written.
   3: ['ALTER TABLE submission_pages ADD COLUMN features BLOB'],
+  // The student's connected sender account (spec §15.1). No password or
+  // token is stored: Google Play services / the iOS Keychain keep those.
+  // Submissions get the details needed for sending and history.
+  4: [
+    '''
+    CREATE TABLE email_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL,
+      email TEXT NOT NULL,
+      provider_account_id TEXT,
+      display_name TEXT,
+      connected_at TEXT NOT NULL
+    )''',
+    'ALTER TABLE submissions ADD COLUMN sender_email TEXT',
+    'ALTER TABLE submissions ADD COLUMN to_recipients TEXT',
+    'ALTER TABLE submissions ADD COLUMN cc_recipients TEXT',
+    'ALTER TABLE submissions ADD COLUMN send_attempts INTEGER NOT NULL '
+        'DEFAULT 0',
+    'ALTER TABLE submissions ADD COLUMN last_error TEXT',
+    'ALTER TABLE submissions ADD COLUMN rfc_message_id TEXT',
+  ],
 };

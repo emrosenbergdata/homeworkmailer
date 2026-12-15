@@ -2,44 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
-/// Placeholder until Gmail connection is built (later milestone).
-class EmailAccountScreen extends StatelessWidget {
-  const EmailAccountScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Student Email Account')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(kGap),
-          children: [
-            Card(
-              child: ListTile(
-                leading: Icon(Icons.link_off, color: colors.error),
-                title: const Text('Not connected'),
-                subtitle: const Text('Connecting Gmail is coming soon.'),
-              ),
-            ),
-            const SizedBox(height: kGap),
-            const Text(
-              'Assignments will be sent from the student’s own Gmail '
-              'account. A parent’s account is never used as the sender.',
-            ),
-            const SizedBox(height: kGap),
-            const Text(
-              'You’ll sign in through Google’s own sign-in screen. '
-              'HomeworkMailer never asks for or stores the Gmail password, and '
-              'it only asks for permission to send email.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 

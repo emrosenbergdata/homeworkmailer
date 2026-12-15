@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'theme.dart';
 import 'widgets/dialogs.dart';
+import 'settings/email_account_screen.dart';
 import 'widgets/email_fields.dart';
 import 'widgets/profile_fields.dart';
 
@@ -156,6 +157,7 @@ class _SetupWizardState extends State<SetupWizard> {
 
   Widget _buildStep(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final account = context.watch<AppState>().emailAccount;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(bottom: kGap),
       child: Text(text, style: textTheme.headlineSmall),
@@ -288,10 +290,29 @@ class _SetupWizardState extends State<SetupWizard> {
               'Assignments will be sent from the student’s own Gmail account.',
             ),
             const SizedBox(height: kGap),
-            const Text(
-              'Connecting Gmail is coming in the next version of the app. '
-              'You can finish setup now and connect it later in Settings.',
-            ),
+            if (account == null) ...[
+              FilledButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () =>
+                          connectEmailAccount(context, pendingCcAddresses: _cc),
+                icon: const Icon(Icons.login),
+                label: const Text('Connect Gmail'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'You can also skip this and connect later in Settings.',
+              ),
+            ] else
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.check_circle),
+                  title: const Text('Sending from'),
+                  subtitle: Text(account.email),
+                ),
+              ),
+            const SizedBox(height: kGap),
+            const ConnectEmailExplanation(),
           ],
         );
     }

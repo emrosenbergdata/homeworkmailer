@@ -6,6 +6,8 @@ import 'app.dart';
 import 'data/app_database.dart';
 import 'data/image_store.dart';
 import 'imaging/page_analyzer.dart';
+import 'email/gmail_provider.dart';
+import 'email/google_config.dart';
 import 'services/services.dart';
 import 'services/speech.dart';
 import 'state/app_state.dart';
@@ -23,6 +25,7 @@ Future<void> main() async {
     images: await ImageStore.open(),
     speaker: TtsSpeaker(),
     analyze: backgroundAnalyzer(imaging),
+    email: GmailProvider(webClientId: googleWebClientId),
     checkDuplicates: backgroundDuplicateChecker(imaging.duplicates),
     imaging: imaging,
   );

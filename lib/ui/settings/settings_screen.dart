@@ -5,6 +5,7 @@ import '../../state/app_state.dart';
 import 'classes_screen.dart';
 import 'global_cc_screen.dart';
 import 'info_screens.dart';
+import 'email_account_screen.dart';
 import 'profile_screen.dart';
 import 'voice_screen.dart';
 
@@ -35,9 +36,7 @@ class SettingsScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.alternate_email),
               title: const Text('Student Email Account'),
-              subtitle: Text(
-                state.emailAccountConnected ? 'Connected' : 'Not connected',
-              ),
+              subtitle: Text(state.emailAccount?.email ?? 'Not connected'),
               onTap: () => _open(context, const EmailAccountScreen()),
             ),
             ListTile(
