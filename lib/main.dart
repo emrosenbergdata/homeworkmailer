@@ -23,6 +23,7 @@ Future<void> main() async {
     images: await ImageStore.open(),
     speaker: TtsSpeaker(),
     analyze: backgroundAnalyzer(imaging),
+    checkDuplicates: backgroundDuplicateChecker(imaging.duplicates),
     imaging: imaging,
   );
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../imaging/page_analyzer.dart';
 import '../imaging/quality.dart';
@@ -22,18 +23,18 @@ class Submission {
   });
 
   factory Submission.fromRow(Map<String, Object?> row) => Submission(
-        id: row['id']! as int,
-        classId: row['class_id'] as int?,
-        className: row['class_name']! as String,
-        assignmentName: row['assignment_name']! as String,
-        expectedPages: row['expected_pages']! as int,
-        status: SubmissionStatus.values.byName(row['status']! as String),
-        extraCc: _stringList(row['extra_cc']),
-        removedCc: _stringList(row['removed_cc']),
-        confirmedDuplicates: _stringList(row['confirmed_duplicates']).toSet(),
-        createdAt: DateTime.parse(row['created_at']! as String),
-        pageCount: (row['page_count'] as int?) ?? 0,
-      );
+    id: row['id']! as int,
+    classId: row['class_id'] as int?,
+    className: row['class_name']! as String,
+    assignmentName: row['assignment_name']! as String,
+    expectedPages: row['expected_pages']! as int,
+    status: SubmissionStatus.values.byName(row['status']! as String),
+    extraCc: _stringList(row['extra_cc']),
+    removedCc: _stringList(row['removed_cc']),
+    confirmedDuplicates: _stringList(row['confirmed_duplicates']).toSet(),
+    createdAt: DateTime.parse(row['created_at']! as String),
+    pageCount: (row['page_count'] as int?) ?? 0,
+  );
 
   final int id;
 
@@ -73,13 +74,12 @@ class SubmissionPage {
     this.width,
     this.height,
     this.metrics,
-    this.fingerprint,
+    this.features,
   });
 
   factory SubmissionPage.fromRow(Map<String, Object?> row) {
     final blur = row['blur_score'] as double?;
-    final phash = row['phash'] as String?;
-    final dhash = row['dhash'] as String?;
+    final rawFeatures = row['features'];
     return SubmissionPage(
       id: row['id']! as int,
       submissionId: row['submission_id']! as int,
@@ -99,9 +99,9 @@ class SubmissionPage {
           QualityIssue.fromJson((item as Map).cast<String, Object?>()),
       ],
       qualityAcknowledged: row['quality_acknowledged'] == 1,
-      fingerprint: (phash == null || dhash == null)
-          ? null
-          : PageFingerprint.decode(phash, dhash),
+      features: rawFeatures is List<int>
+          ? PageFeatures.decode(Uint8List.fromList(rawFeatures))
+          : null,
     );
   }
 
@@ -122,7 +122,7 @@ class SubmissionPage {
   final bool qualityAcknowledged;
 
   /// Null if the photo couldn't be analyzed.
-  final PageFingerprint? fingerprint;
+  final PageFeatures? features;
 
   bool get hasFailedQuality => issues.any((i) => i.isFail);
 

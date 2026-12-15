@@ -8,7 +8,7 @@ import 'package:image/image.dart' as img;
 /// checks, so they behave identically in the app, tests and tools.
 class Luma {
   Luma(this.width, this.height, this.data)
-      : assert(data.length == width * height);
+    : assert(data.length == width * height);
 
   /// Builds an image from a function, mainly for tests.
   factory Luma.generate(
@@ -90,13 +90,6 @@ class Luma {
       }
     }
     return Luma(cropWidth, cropHeight, out);
-  }
-
-  /// Keeps the middle [fraction] of the image in each direction.
-  Luma centerCrop(double fraction) {
-    final w = math.max(1, (width * fraction).round());
-    final h = math.max(1, (height * fraction).round());
-    return crop((width - w) ~/ 2, (height - h) ~/ 2, w, h);
   }
 
   /// Rotates clockwise by [quarterTurns] × 90°.

@@ -1,14 +1,19 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeworkmailer/imaging/hashing.dart';
+import 'package:homeworkmailer/imaging/features.dart';
 import 'package:homeworkmailer/imaging/luma.dart';
 import 'package:homeworkmailer/imaging/page_analyzer.dart';
 import 'package:homeworkmailer/imaging/quality.dart';
 import 'package:image/image.dart' as img;
 
 /// A fake "homework page": light paper with dark handwriting-like strokes.
-img.Image fakePage(int seed, {int width = 600, int height = 800, int paper = 235}) {
+img.Image fakePage(
+  int seed, {
+  int width = 600,
+  int height = 800,
+  int paper = 235,
+}) {
   final random = Random(seed);
   final image = img.Image(width: width, height: height);
   img.fill(image, color: img.ColorRgb8(paper, paper, paper - 5));
@@ -81,10 +86,7 @@ void main() {
       final white = img.Image(width: 400, height: 600);
       img.fill(white, color: img.ColorRgb8(252, 252, 252));
       final a = analyzeImage(white, config);
-      expect(
-        a.issues.map((i) => i.kind),
-        contains(QualityIssueKind.tooBright),
-      );
+      expect(a.issues.map((i) => i.kind), contains(QualityIssueKind.tooBright));
     });
 
     test('messages name the page', () {
@@ -93,59 +95,101 @@ void main() {
     });
   });
 
-  group('duplicate fingerprints', () {
+  group('duplicate detection', () {
     final t = config.duplicates;
-    final original = analyzeImage(fakePage(7), config).fingerprint;
+    PageFeatures features(img.Image photo) =>
+        analyzeImage(photo, config).features;
+    bool same(PageFeatures a, PageFeatures b) =>
+        compareFeatures(a, b, t).isDuplicate;
+
+    final page = textPage(7);
+    final original = features(onDesk(page));
 
     test('identical photo matches', () {
-      final again = analyzeImage(fakePage(7), config).fingerprint;
-      expect(original.matches(again, t), isTrue);
+      expect(same(original, features(onDesk(page))), isTrue);
     });
 
-    test('same page in different light matches', () {
-      final dimmer = analyzeImage(fakePage(7, paper: 200), config).fingerprint;
-      expect(original.matches(dimmer, t), isTrue);
+    test('same page placed elsewhere in the frame matches', () {
+      final moved = onDesk(page, left: 260, top: 40, scale: 0.85);
+      expect(same(original, features(moved)), isTrue);
     });
 
     test('same page upside down or sideways matches', () {
       for (final angle in [90, 180, 270]) {
-        final rotated = analyzeImage(
-          img.copyRotate(fakePage(7), angle: angle),
-          config,
-        ).fingerprint;
-        expect(original.matches(rotated, t), isTrue, reason: '$angle°');
+        final rotated = img.copyRotate(onDesk(page, left: 90), angle: angle);
+        expect(same(original, features(rotated)), isTrue, reason: '$angle°');
       }
     });
 
-    test('same page slightly smaller (camera further away) matches', () {
-      final resized = analyzeImage(
-        img.copyResize(fakePage(7), width: 450),
-        config,
-      ).fingerprint;
-      expect(original.matches(resized, t), isTrue);
+    test('same page tilted a little matches', () {
+      final tilted = img.copyRotate(onDesk(page, top: 150), angle: 8);
+      expect(same(original, features(tilted)), isTrue);
     });
 
-    test('different pages of the same layout do not match', () {
-      for (var seed = 8; seed < 14; seed++) {
-        final other = analyzeImage(fakePage(seed), config).fingerprint;
-        expect(original.matches(other, t), isFalse, reason: 'seed $seed');
+    test('same page in dimmer light matches', () {
+      final dim = img.adjustColor(onDesk(page), brightness: 0.8);
+      expect(same(original, features(dim)), isTrue);
+    });
+
+    test('different pages do not match', () {
+      for (var seed = 8; seed < 12; seed++) {
+        final other = features(onDesk(textPage(seed)));
+        final m = compareFeatures(original, other, t);
+        expect(
+          m.isDuplicate,
+          isFalse,
+          reason: 'seed $seed: ${m.inliers} agreeing points',
+        );
       }
     });
 
-    test('fingerprints survive saving and loading', () {
-      final restored = PageFingerprint.decode(
-        original.encodePHashes(),
-        original.encodeDHashes(),
-      );
-      expect(restored.matches(original, t), isTrue);
-      expect(restored.pHashes.first.toHex(), original.pHashes.first.toHex());
+    test('features survive saving and loading', () {
+      final restored = PageFeatures.decode(original.encode());
+      expect(restored.length, original.length);
+      expect(restored.xs, original.xs);
+      expect(restored.descriptors, original.descriptors);
+      expect(same(restored, original), isTrue);
     });
   });
+}
 
-  test('ImageHash distance counts differing bits', () {
-    final a = ImageHash.fromBits([true, false, true, false, true, true, true, true]);
-    final b = ImageHash.fromBits([true, true, true, false, false, true, true, true]);
-    expect(a.distance(b), 2);
-    expect(ImageHash.fromHex(a.toHex()).distance(a), 0);
-  });
+/// A page of random printed text, like a worksheet.
+img.Image textPage(int seed) {
+  final random = Random(seed);
+  const letters =
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  final page = img.Image(width: 600, height: 800);
+  img.fill(page, color: img.ColorRgb8(240, 240, 235));
+  for (var y = 40; y < 760; y += 34) {
+    final text = String.fromCharCodes([
+      for (var i = 0; i < 40; i++)
+        random.nextInt(6) == 0
+            ? 32
+            : letters.codeUnitAt(random.nextInt(letters.length)),
+    ]);
+    img.drawString(
+      page,
+      text,
+      font: img.arial24,
+      x: 30,
+      y: y,
+      color: img.ColorRgb8(20, 20, 40),
+    );
+  }
+  return page;
+}
+
+/// A "photo" of [page] lying on a desk, at a given place and size.
+img.Image onDesk(
+  img.Image page, {
+  int left = 150,
+  int top = 100,
+  double scale = 1,
+}) {
+  final photo = img.Image(width: 1000, height: 1100);
+  img.fill(photo, color: img.ColorRgb8(170, 150, 120));
+  final sized = scale == 1
+      ? page
+      : img.copyResize(page, width: (page.width * scale).round());
+  return img.compositeImage(photo, sized, dstX: left, dstY: top);
 }

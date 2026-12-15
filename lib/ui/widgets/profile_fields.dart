@@ -6,10 +6,10 @@ import '../theme.dart';
 /// Holds the text controllers for the student profile form.
 class ProfileControllers {
   ProfileControllers([StudentProfile? profile])
-      : firstName = TextEditingController(text: profile?.firstName),
-        lastName = TextEditingController(text: profile?.lastName),
-        school = TextEditingController(text: profile?.schoolName),
-        grade = TextEditingController(text: profile?.grade);
+    : firstName = TextEditingController(text: profile?.firstName),
+      lastName = TextEditingController(text: profile?.lastName),
+      school = TextEditingController(text: profile?.schoolName),
+      grade = TextEditingController(text: profile?.grade);
 
   final TextEditingController firstName;
   final TextEditingController lastName;
@@ -17,11 +17,11 @@ class ProfileControllers {
   final TextEditingController grade;
 
   StudentProfile toProfile() => StudentProfile(
-        firstName: firstName.text.trim(),
-        lastName: lastName.text.trim(),
-        schoolName: school.text,
-        grade: grade.text,
-      );
+    firstName: firstName.text.trim(),
+    lastName: lastName.text.trim(),
+    schoolName: school.text,
+    grade: grade.text,
+  );
 
   void dispose() {
     firstName.dispose();

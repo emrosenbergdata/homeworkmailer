@@ -5,9 +5,12 @@
 class EmailAddress {
   EmailAddress._();
 
-  static final RegExp _localPart = RegExp(r"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$");
-  static final RegExp _domainLabel =
-      RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$');
+  static final RegExp _localPart = RegExp(
+    r"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$",
+  );
+  static final RegExp _domainLabel = RegExp(
+    r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$',
+  );
   static final RegExp _topLevelDomain = RegExp(r'^[A-Za-z]{2,63}$');
   static final RegExp _whitespace = RegExp(r'\s');
 

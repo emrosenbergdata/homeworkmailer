@@ -11,8 +11,9 @@ class HomeworkMailerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final setupCompleted =
-        context.select<AppState, bool>((state) => state.setupCompleted);
+    final setupCompleted = context.select<AppState, bool>(
+      (state) => state.setupCompleted,
+    );
     return MaterialApp(
       title: 'HomeworkMailer',
       theme: buildAppTheme(),

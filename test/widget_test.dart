@@ -32,18 +32,18 @@ void main() {
   final speaker = RecordingSpeaker();
 
   Widget app() => MultiProvider(
-        providers: [
-          Provider<Services>.value(
-            value: Services(
-              images: ImageStore(Directory.systemTemp),
-              speaker: speaker,
-              analyze: (_) => throw UnimplementedError(),
-            ),
-          ),
-          ChangeNotifierProvider<AppState>.value(value: state),
-        ],
-        child: const HomeworkMailerApp(),
-      );
+    providers: [
+      Provider<Services>.value(
+        value: Services(
+          images: ImageStore(Directory.systemTemp),
+          speaker: speaker,
+          analyze: (_) => throw UnimplementedError(),
+        ),
+      ),
+      ChangeNotifierProvider<AppState>.value(value: state),
+    ],
+    child: const HomeworkMailerApp(),
+  );
 
   tearDown(() => database.close());
 
@@ -107,17 +107,20 @@ void main() {
     expect(find.text('Hi, Sam!'), findsOneWidget);
   });
 
-  testWidgets('new assignment: pick class, name and page count',
-      (tester) async {
+  testWidgets('new assignment: pick class, name and page count', (
+    tester,
+  ) async {
     await openState(tester);
     await tester.runAsync(() async {
       await state.saveProfile(
         const StudentProfile(firstName: 'Sam', lastName: 'Lee'),
       );
-      await state.saveClass(const SchoolClass(
-        subjectName: 'Chemistry',
-        teacherEmail: 'ray@school.org',
-      ));
+      await state.saveClass(
+        const SchoolClass(
+          subjectName: 'Chemistry',
+          teacherEmail: 'ray@school.org',
+        ),
+      );
       await state.addGlobalCc('mom@gmail.com');
       await state.completeSetup();
     });
@@ -144,17 +147,20 @@ void main() {
     expect(find.text('Enter the assignment name.'), findsOneWidget);
   });
 
-  testWidgets('after setup, home shows classes and missing setup items',
-      (tester) async {
+  testWidgets('after setup, home shows classes and missing setup items', (
+    tester,
+  ) async {
     await openState(tester);
     await tester.runAsync(() async {
       await state.saveProfile(
         const StudentProfile(firstName: 'Sam', lastName: 'Lee'),
       );
-      await state.saveClass(const SchoolClass(
-        subjectName: 'Chemistry',
-        teacherEmail: 'ray@school.org',
-      ));
+      await state.saveClass(
+        const SchoolClass(
+          subjectName: 'Chemistry',
+          teacherEmail: 'ray@school.org',
+        ),
+      );
       await state.completeSetup();
     });
 

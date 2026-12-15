@@ -10,7 +10,9 @@ String? requiredEmailValidator(String? value) =>
 
 /// Validator for an optional email form field: blank is allowed.
 String? optionalEmailValidator(String? value) =>
-    (value == null || value.trim().isEmpty) ? null : EmailAddress.validate(value);
+    (value == null || value.trim().isEmpty)
+    ? null
+    : EmailAddress.validate(value);
 
 /// A text field with an Add button. The address is syntax-checked first;
 /// then [onAdd] runs and may return an error message to show instead.

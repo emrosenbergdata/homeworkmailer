@@ -11,8 +11,10 @@ import '../domain/recipients.dart';
 /// Something that must be fixed before an assignment can be sent.
 enum SetupIssue {
   profile('Add the student’s name.'),
-  emailAccount('Connect the student’s Gmail account (coming in a later '
-      'version).'),
+  emailAccount(
+    'Connect the student’s Gmail account (coming in a later '
+    'version).',
+  ),
   teacherEmail('Add a class with a teacher email address.');
 
   const SetupIssue(this.message);
@@ -24,11 +26,11 @@ enum SetupIssue {
 /// methods to make changes; every change is saved to the database first.
 class AppState extends ChangeNotifier {
   AppState(AppDatabase database)
-      : _profiles = ProfileRepository(database.db),
-        _classes = ClassRepository(database.db),
-        _globalCc = GlobalCcRepository(database.db),
-        _settings = SettingsRepository(database.db),
-        submissions = SubmissionRepository(database.db);
+    : _profiles = ProfileRepository(database.db),
+      _classes = ClassRepository(database.db),
+      _globalCc = GlobalCcRepository(database.db),
+      _settings = SettingsRepository(database.db),
+      submissions = SubmissionRepository(database.db);
 
   static const _setupCompletedKey = 'setup_completed';
   static const _voiceEnabledKey = 'voice_enabled';
@@ -63,14 +65,14 @@ class AppState extends ChangeNotifier {
   /// Default CC addresses for [schoolClass]: enabled global ones plus the
   /// class's own, without duplicates or teachers.
   List<String> defaultCcFor(SchoolClass schoolClass) => buildRecipients(
-        primaryTeacher: schoolClass.teacherEmail ?? '',
-        additionalTo: schoolClass.additionalTeacherEmails,
-        globalCc: [
-          for (final r in _globalCcList)
-            if (r.enabled) r.email,
-        ],
-        classCc: schoolClass.ccEmails,
-      ).cc;
+    primaryTeacher: schoolClass.teacherEmail ?? '',
+    additionalTo: schoolClass.additionalTeacherEmails,
+    globalCc: [
+      for (final r in _globalCcList)
+        if (r.enabled) r.email,
+    ],
+    classCc: schoolClass.ccEmails,
+  ).cc;
 
   /// Final To and CC for an assignment, including its one-off CC changes.
   EmailRecipients recipientsFor(Submission submission) {
@@ -99,11 +101,11 @@ class AppState extends ChangeNotifier {
   bool get emailAccountConnected => false;
 
   List<SetupIssue> get setupIssues => [
-        if (_profile == null) SetupIssue.profile,
-        if (!emailAccountConnected) SetupIssue.emailAccount,
-        if (!activeClasses.any((c) => c.hasValidTeacherEmail))
-          SetupIssue.teacherEmail,
-      ];
+    if (_profile == null) SetupIssue.profile,
+    if (!emailAccountConnected) SetupIssue.emailAccount,
+    if (!activeClasses.any((c) => c.hasValidTeacherEmail))
+      SetupIssue.teacherEmail,
+  ];
 
   Future<void> load() async {
     _profile = await _profiles.load();

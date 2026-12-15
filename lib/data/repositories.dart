@@ -10,17 +10,20 @@ class ProfileRepository {
   final Database _db;
 
   Future<StudentProfile?> load() async {
-    final rows =
-        await _db.query('student_profile', where: 'id = ?', whereArgs: [1]);
+    final rows = await _db.query(
+      'student_profile',
+      where: 'id = ?',
+      whereArgs: [1],
+    );
     return rows.isEmpty ? null : StudentProfile.fromRow(rows.first);
   }
 
   Future<void> save(StudentProfile profile) async {
-    await _db.insert(
-      'student_profile',
-      {'id': 1, ...profile.toRow(), 'updated_at': _now()},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.insert('student_profile', {
+      'id': 1,
+      ...profile.toRow(),
+      'updated_at': _now(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }
 
@@ -31,16 +34,18 @@ class ClassRepository {
 
   Future<List<SchoolClass>> list() async {
     final classRows = await _db.query('classes', orderBy: 'sort_order, id');
-    final recipientRows =
-        await _db.query('class_recipients', orderBy: 'sort_order, id');
+    final recipientRows = await _db.query(
+      'class_recipients',
+      orderBy: 'sort_order, id',
+    );
 
     final toByClass = <int, List<String>>{};
     final ccByClass = <int, List<String>>{};
     for (final row in recipientRows) {
       final target = row['role'] == 'to' ? toByClass : ccByClass;
-      target.putIfAbsent(row['class_id']! as int, () => []).add(
-            row['email']! as String,
-          );
+      target
+          .putIfAbsent(row['class_id']! as int, () => [])
+          .add(row['email']! as String);
     }
 
     return [
@@ -84,8 +89,11 @@ class ClassRepository {
         await txn.update('classes', row, where: 'id = ?', whereArgs: [id]);
       }
 
-      await txn
-          .delete('class_recipients', where: 'class_id = ?', whereArgs: [id]);
+      await txn.delete(
+        'class_recipients',
+        where: 'class_id = ?',
+        whereArgs: [id],
+      );
       var order = 0;
       for (final email in schoolClass.additionalTeacherEmails) {
         await txn.insert('class_recipients', {
@@ -177,16 +185,18 @@ class SettingsRepository {
   final Database _db;
 
   Future<String?> get(String key) async {
-    final rows =
-        await _db.query('app_settings', where: 'key = ?', whereArgs: [key]);
+    final rows = await _db.query(
+      'app_settings',
+      where: 'key = ?',
+      whereArgs: [key],
+    );
     return rows.isEmpty ? null : rows.first['value'] as String?;
   }
 
   Future<void> set(String key, String? value) async {
-    await _db.insert(
-      'app_settings',
-      {'key': key, 'value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _db.insert('app_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

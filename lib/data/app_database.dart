@@ -11,7 +11,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String fileName = 'homeworkmailer.db';
 
   static Future<AppDatabase> open({
@@ -19,8 +19,7 @@ class AppDatabase {
     String? path,
   }) async {
     final dbFactory = factory ?? databaseFactory;
-    final dbPath =
-        path ?? p.join(await dbFactory.getDatabasesPath(), fileName);
+    final dbPath = path ?? p.join(await dbFactory.getDatabasesPath(), fileName);
     final db = await dbFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
@@ -128,4 +127,8 @@ const Map<int, List<String>> _migrations = {
     'CREATE INDEX idx_pages_submission '
         'ON submission_pages(submission_id, page_number)',
   ],
+  // Duplicate detection now compares distinctive points on the page
+  // (lib/imaging/features.dart). The old phash/dhash columns are no longer
+  // written.
+  3: ['ALTER TABLE submission_pages ADD COLUMN features BLOB'],
 };

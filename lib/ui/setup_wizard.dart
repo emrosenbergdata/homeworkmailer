@@ -58,18 +58,21 @@ class _SetupWizardState extends State<SetupWizard> {
       final ok = await confirmAction(
         context,
         title: 'Class already added',
-        message: 'You already added a class called “$name”. '
+        message:
+            'You already added a class called “$name”. '
             'Add another one with the same name?',
         confirmLabel: 'Add anyway',
       );
       if (!ok || !mounted) return false;
     }
     setState(() {
-      _classes.add(SchoolClass(
-        subjectName: name,
-        teacherName: _teacherName.text.trim(),
-        teacherEmail: _teacherEmail.text.trim(),
-      ));
+      _classes.add(
+        SchoolClass(
+          subjectName: name,
+          teacherName: _teacherName.text.trim(),
+          teacherEmail: _teacherEmail.text.trim(),
+        ),
+      );
     });
     _subject.clear();
     _teacherName.clear();
@@ -128,8 +131,9 @@ class _SetupWizardState extends State<SetupWizard> {
                   if (_step > 0) ...[
                     Expanded(
                       child: OutlinedButton(
-                        onPressed:
-                            _saving ? null : () => setState(() => _step--),
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() => _step--),
                         child: const Text('Back'),
                       ),
                     ),
@@ -153,17 +157,16 @@ class _SetupWizardState extends State<SetupWizard> {
   Widget _buildStep(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     Widget heading(String text) => Padding(
-          padding: const EdgeInsets.only(bottom: kGap),
-          child: Text(text, style: textTheme.headlineSmall),
-        );
+      padding: const EdgeInsets.only(bottom: kGap),
+      child: Text(text, style: textTheme.headlineSmall),
+    );
 
     switch (_step) {
       case 0:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Welcome to HomeworkMailer',
-                style: textTheme.headlineMedium),
+            Text('Welcome to HomeworkMailer', style: textTheme.headlineMedium),
             const SizedBox(height: kGap),
             const Text(
               'Let’s get set up. It takes about two minutes, and a parent or '
@@ -207,11 +210,13 @@ class _SetupWizardState extends State<SetupWizard> {
                   child: ListTile(
                     leading: const Icon(Icons.school_outlined),
                     title: Text(_classes[i].subjectName),
-                    subtitle: Text([
-                      if (_classes[i].teacherName?.isNotEmpty ?? false)
-                        _classes[i].teacherName!,
-                      _classes[i].teacherEmail!,
-                    ].join(' · ')),
+                    subtitle: Text(
+                      [
+                        if (_classes[i].teacherName?.isNotEmpty ?? false)
+                          _classes[i].teacherName!,
+                        _classes[i].teacherEmail!,
+                      ].join(' · '),
+                    ),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline),
                       tooltip: 'Remove ${_classes[i].subjectName}',
@@ -245,9 +250,7 @@ class _SetupWizardState extends State<SetupWizard> {
                 keyboardType: TextInputType.emailAddress,
                 autocorrect: false,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
-                decoration: const InputDecoration(
-                  labelText: 'Teacher email *',
-                ),
+                decoration: const InputDecoration(labelText: 'Teacher email *'),
                 validator: requiredEmailValidator,
               ),
               const SizedBox(height: kGap),

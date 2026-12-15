@@ -10,17 +10,16 @@ ValidationResult check({
   String? student = 'Sam Lee',
   bool teacher = true,
   bool account = true,
-}) =>
-    validateSubmission(
-      expectedPages: expected,
-      capturedPages: captured,
-      unresolvedDuplicateMessages: duplicates,
-      failedQualityMessages: failed,
-      assignmentName: name,
-      studentName: student,
-      hasValidTeacherEmail: teacher,
-      emailAccountConnected: account,
-    );
+}) => validateSubmission(
+  expectedPages: expected,
+  capturedPages: captured,
+  unresolvedDuplicateMessages: duplicates,
+  failedQualityMessages: failed,
+  assignmentName: name,
+  studentName: student,
+  hasValidTeacherEmail: teacher,
+  emailAccountConnected: account,
+);
 
 void main() {
   test('expected 3 / captured 3 passes', () {
@@ -58,8 +57,10 @@ void main() {
   });
 
   test('each other condition blocks submission', () {
-    expect(check(duplicates: ['Pages 1 and 2 may be duplicates.']).canSubmit,
-        isFalse);
+    expect(
+      check(duplicates: ['Pages 1 and 2 may be duplicates.']).canSubmit,
+      isFalse,
+    );
     expect(check(failed: ['Page 2 is too dark.']).canSubmit, isFalse);
     expect(check(name: ' ').canSubmit, isFalse);
     expect(check(student: null).canSubmit, isFalse);

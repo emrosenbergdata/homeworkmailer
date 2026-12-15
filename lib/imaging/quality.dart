@@ -52,16 +52,19 @@ class QualityIssue {
   const QualityIssue(this.kind, this.severity);
 
   factory QualityIssue.fromJson(Map<String, Object?> json) => QualityIssue(
-        QualityIssueKind.values.byName(json['kind']! as String),
-        IssueSeverity.values.byName(json['severity']! as String),
-      );
+    QualityIssueKind.values.byName(json['kind']! as String),
+    IssueSeverity.values.byName(json['severity']! as String),
+  );
 
   final QualityIssueKind kind;
   final IssueSeverity severity;
 
   bool get isFail => severity == IssueSeverity.fail;
 
-  Map<String, Object?> toJson() => {'kind': kind.name, 'severity': severity.name};
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'severity': severity.name,
+  };
 
   /// What's wrong with page [pageNumber] and what to do about it.
   String message(int pageNumber) {
@@ -70,7 +73,7 @@ class QualityIssue {
       case QualityIssueKind.blurry:
         return strong
             ? 'Page $pageNumber is too blurry to read. Hold the phone steady '
-                'and retake it.'
+                  'and retake it.'
             : 'Page $pageNumber might be blurry. Check it, or retake it.';
       case QualityIssueKind.tooDark:
         return strong
@@ -79,7 +82,7 @@ class QualityIssue {
       case QualityIssueKind.tooBright:
         return strong
             ? 'Page $pageNumber is too bright to read. Avoid glare and '
-                'retake it.'
+                  'retake it.'
             : 'Page $pageNumber is very bright. Check for glare.';
       case QualityIssueKind.lowContrast:
         return 'Page $pageNumber looks faded. Check that the writing is '
@@ -100,7 +103,8 @@ QualityMetrics measureQuality(Luma image) {
   var count = 0;
   for (var y = 1; y < h - 1; y++) {
     for (var x = 1; x < w - 1; x++) {
-      final laplacian = 4 * image.at(x, y) -
+      final laplacian =
+          4 * image.at(x, y) -
           image.at(x - 1, y) -
           image.at(x + 1, y) -
           image.at(x, y - 1) -

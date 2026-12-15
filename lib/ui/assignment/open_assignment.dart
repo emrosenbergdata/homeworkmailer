@@ -51,7 +51,8 @@ Future<bool> confirmDeleteAssignment(
   final ok = await confirmAction(
     context,
     title: 'Delete this assignment?',
-    message: '“${submission.assignmentName}” and its photos will be deleted '
+    message:
+        '“${submission.assignmentName}” and its photos will be deleted '
         'from this phone. It hasn’t been sent.',
     confirmLabel: 'Delete',
     destructive: true,

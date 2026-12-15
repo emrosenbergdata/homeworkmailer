@@ -20,12 +20,15 @@ class ClassEditScreen extends StatefulWidget {
 
 class _ClassEditScreenState extends State<ClassEditScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _subject =
-      TextEditingController(text: widget.existing?.subjectName);
-  late final _teacherName =
-      TextEditingController(text: widget.existing?.teacherName);
-  late final _teacherEmail =
-      TextEditingController(text: widget.existing?.teacherEmail);
+  late final _subject = TextEditingController(
+    text: widget.existing?.subjectName,
+  );
+  late final _teacherName = TextEditingController(
+    text: widget.existing?.teacherName,
+  );
+  late final _teacherEmail = TextEditingController(
+    text: widget.existing?.teacherEmail,
+  );
   late List<String> _additionalTo = [
     ...?widget.existing?.additionalTeacherEmails,
   ];
@@ -52,7 +55,8 @@ class _ClassEditScreenState extends State<ClassEditScreen> {
       final ok = await confirmAction(
         context,
         title: 'Class already exists',
-        message: 'You already have a class called “$name”. '
+        message:
+            'You already have a class called “$name”. '
             'Save another one with the same name?',
         confirmLabel: 'Save anyway',
       );
@@ -63,23 +67,26 @@ class _ClassEditScreenState extends State<ClassEditScreen> {
       final ok = await confirmAction(
         context,
         title: 'No teacher email',
-        message: 'Assignments can’t be sent for this class until it has a '
+        message:
+            'Assignments can’t be sent for this class until it has a '
             'teacher email address. Save it anyway?',
         confirmLabel: 'Save anyway',
       );
       if (!ok || !mounted) return;
     }
 
-    await state.saveClass(SchoolClass(
-      id: widget.existing?.id,
-      subjectName: name,
-      teacherName: _teacherName.text,
-      teacherEmail: _teacherEmail.text,
-      additionalTeacherEmails: _additionalTo,
-      ccEmails: _cc,
-      active: widget.existing?.active ?? true,
-      sortOrder: widget.existing?.sortOrder ?? 0,
-    ));
+    await state.saveClass(
+      SchoolClass(
+        id: widget.existing?.id,
+        subjectName: name,
+        teacherName: _teacherName.text,
+        teacherEmail: _teacherEmail.text,
+        additionalTeacherEmails: _additionalTo,
+        ccEmails: _cc,
+        active: widget.existing?.active ?? true,
+        sortOrder: widget.existing?.sortOrder ?? 0,
+      ),
+    );
     if (mounted) Navigator.pop(context);
   }
 
@@ -137,12 +144,14 @@ class _ClassEditScreenState extends State<ClassEditScreen> {
                 addLabel: 'Another teacher’s email',
                 extraCheck: (key) =>
                     key == EmailAddress.normalize(_teacherEmail.text)
-                        ? 'That’s already the main teacher’s address.'
-                        : null,
+                    ? 'That’s already the main teacher’s address.'
+                    : null,
               ),
               const SizedBox(height: kGap * 1.5),
-              Text('CC for this class only (optional)',
-                  style: textTheme.titleMedium),
+              Text(
+                'CC for this class only (optional)',
+                style: textTheme.titleMedium,
+              ),
               const Text(
                 'Copied on every assignment for this class, in addition to '
                 'your default CC recipients.',

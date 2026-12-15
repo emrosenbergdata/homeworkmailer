@@ -41,8 +41,10 @@ ValidationResult validateSubmission({
   required bool hasValidTeacherEmail,
   required bool emailAccountConnected,
 }) {
-  final pageCount =
-      pageCountMessage(expected: expectedPages, captured: capturedPages);
+  final pageCount = pageCountMessage(
+    expected: expectedPages,
+    captured: capturedPages,
+  );
   return ValidationResult(
     pageCountProblem: pageCount,
     problems: [

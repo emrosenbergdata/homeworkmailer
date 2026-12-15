@@ -47,10 +47,8 @@ class GlobalCcScreen extends StatelessWidget {
                     recipient.enabled ? 'Copied on every assignment' : 'Off',
                   ),
                   value: recipient.enabled,
-                  onChanged: (enabled) => state.setGlobalCcEnabled(
-                    recipient.id!,
-                    enabled: enabled,
-                  ),
+                  onChanged: (enabled) =>
+                      state.setGlobalCcEnabled(recipient.id!, enabled: enabled),
                   secondary: IconButton(
                     icon: const Icon(Icons.delete_outline),
                     tooltip: 'Remove ${recipient.email}',
@@ -58,7 +56,8 @@ class GlobalCcScreen extends StatelessWidget {
                       final ok = await confirmAction(
                         context,
                         title: 'Remove ${recipient.email}?',
-                        message: 'They will no longer be copied on '
+                        message:
+                            'They will no longer be copied on '
                             'assignments.',
                         confirmLabel: 'Remove',
                         destructive: true,

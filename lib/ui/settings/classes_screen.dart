@@ -103,7 +103,8 @@ class _ClassTile extends StatelessWidget {
         final ok = await confirmAction(
           context,
           title: 'Delete ${schoolClass.subjectName}?',
-          message: 'This removes the class and its teacher and CC '
+          message:
+              'This removes the class and its teacher and CC '
               'addresses. To hide it but keep it, use Archive instead.',
           confirmLabel: 'Delete',
           destructive: true,
@@ -119,10 +120,7 @@ class _ClassTile extends StatelessWidget {
     final email = schoolClass.teacherEmail;
     final Widget subtitle = schoolClass.hasValidTeacherEmail
         ? Text(teacher == null ? email! : '$teacher · $email')
-        : Text(
-            'Needs a teacher email',
-            style: TextStyle(color: colors.error),
-          );
+        : Text('Needs a teacher email', style: TextStyle(color: colors.error));
 
     return Card(
       child: ListTile(

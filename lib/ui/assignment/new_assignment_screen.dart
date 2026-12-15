@@ -76,9 +76,7 @@ class _NewAssignmentScreenState extends State<NewAssignmentScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'First add a class with a teacher email address.',
-              ),
+              const Text('First add a class with a teacher email address.'),
               const SizedBox(height: kGap),
               FilledButton(
                 onPressed: () => Navigator.pushReplacement(
@@ -124,10 +122,9 @@ class _NewAssignmentScreenState extends State<NewAssignmentScreen> {
               ),
               if (selected != null) ...[
                 const SizedBox(height: 8),
-                Text('Goes to: ${[
-                  selected.teacherEmail!,
-                  ...selected.additionalTeacherEmails,
-                ].join(', ')}'),
+                Text(
+                  'Goes to: ${[selected.teacherEmail!, ...selected.additionalTeacherEmails].join(', ')}',
+                ),
               ],
               const SizedBox(height: kGap * 1.5),
               TextFormField(
@@ -150,8 +147,9 @@ class _NewAssignmentScreenState extends State<NewAssignmentScreen> {
                   IconButton.filledTonal(
                     iconSize: 32,
                     tooltip: 'One fewer page',
-                    onPressed:
-                        _pages > 1 ? () => setState(() => _pages--) : null,
+                    onPressed: _pages > 1
+                        ? () => setState(() => _pages--)
+                        : null,
                     icon: const Icon(Icons.remove),
                   ),
                   SizedBox(
@@ -197,8 +195,9 @@ class _NewAssignmentScreenState extends State<NewAssignmentScreen> {
     final defaults = state.defaultCcFor(selected);
     bool isTeacher(String key) =>
         key == EmailAddress.normalize(selected.teacherEmail!) ||
-        selected.additionalTeacherEmails
-            .any((e) => EmailAddress.normalize(e) == key);
+        selected.additionalTeacherEmails.any(
+          (e) => EmailAddress.normalize(e) == key,
+        );
     return [
       const SizedBox(height: kGap * 1.5),
       Text('Copies go to', style: textTheme.titleMedium),
@@ -233,8 +232,10 @@ class _NewAssignmentScreenState extends State<NewAssignmentScreen> {
         onAdd: (email) {
           final key = EmailAddress.normalize(email);
           if (isTeacher(key)) return 'Teachers already get the email directly.';
-          if ([...defaults, ..._extraCc]
-              .any((e) => EmailAddress.normalize(e) == key)) {
+          if ([
+            ...defaults,
+            ..._extraCc,
+          ].any((e) => EmailAddress.normalize(e) == key)) {
             return 'That address is already included.';
           }
           setState(() => _extraCc = [..._extraCc, email]);

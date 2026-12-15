@@ -12,10 +12,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   static void _open(BuildContext context, Widget screen) {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => screen),
-    );
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   @override
@@ -58,8 +55,8 @@ class SettingsScreen extends StatelessWidget {
                 ccCount == 0
                     ? 'None'
                     : ccCount == 1
-                        ? '1 person'
-                        : '$ccCount people',
+                    ? '1 person'
+                    : '$ccCount people',
               ),
               onTap: () => _open(context, const GlobalCcScreen()),
             ),
@@ -67,7 +64,9 @@ class SettingsScreen extends StatelessWidget {
               leading: const Icon(Icons.record_voice_over_outlined),
               title: const Text('Voice & Accessibility'),
               subtitle: Text(
-                state.voiceEnabled ? 'Spoken warnings on' : 'Spoken warnings off',
+                state.voiceEnabled
+                    ? 'Spoken warnings on'
+                    : 'Spoken warnings off',
               ),
               onTap: () => _open(context, const VoiceScreen()),
             ),

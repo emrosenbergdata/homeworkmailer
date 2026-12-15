@@ -15,11 +15,11 @@ class StudentProfile {
   });
 
   factory StudentProfile.fromRow(Map<String, Object?> row) => StudentProfile(
-        firstName: row['first_name']! as String,
-        lastName: row['last_name']! as String,
-        schoolName: row['school_name'] as String?,
-        grade: row['grade'] as String?,
-      );
+    firstName: row['first_name']! as String,
+    lastName: row['last_name']! as String,
+    schoolName: row['school_name'] as String?,
+    grade: row['grade'] as String?,
+  );
 
   final String firstName;
   final String lastName;
@@ -29,11 +29,11 @@ class StudentProfile {
   String get fullName => '${firstName.trim()} ${lastName.trim()}'.trim();
 
   Map<String, Object?> toRow() => {
-        'first_name': firstName.trim(),
-        'last_name': lastName.trim(),
-        'school_name': cleanOptional(schoolName),
-        'grade': cleanOptional(grade),
-      };
+    'first_name': firstName.trim(),
+    'last_name': lastName.trim(),
+    'school_name': cleanOptional(schoolName),
+    'grade': cleanOptional(grade),
+  };
 }
 
 /// A class/subject and who receives its assignments.
@@ -70,15 +70,15 @@ class SchoolClass {
       teacherEmail != null && EmailAddress.isValid(teacherEmail!);
 
   SchoolClass copyWith({int? id, bool? active, int? sortOrder}) => SchoolClass(
-        id: id ?? this.id,
-        subjectName: subjectName,
-        teacherName: teacherName,
-        teacherEmail: teacherEmail,
-        additionalTeacherEmails: additionalTeacherEmails,
-        ccEmails: ccEmails,
-        active: active ?? this.active,
-        sortOrder: sortOrder ?? this.sortOrder,
-      );
+    id: id ?? this.id,
+    subjectName: subjectName,
+    teacherName: teacherName,
+    teacherEmail: teacherEmail,
+    additionalTeacherEmails: additionalTeacherEmails,
+    ccEmails: ccEmails,
+    active: active ?? this.active,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
 }
 
 /// A default CC recipient copied on every assignment (e.g. a parent).

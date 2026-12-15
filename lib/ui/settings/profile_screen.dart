@@ -14,8 +14,9 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final ProfileControllers _controllers =
-      ProfileControllers(context.read<AppState>().profile);
+  late final ProfileControllers _controllers = ProfileControllers(
+    context.read<AppState>().profile,
+  );
 
   @override
   void dispose() {

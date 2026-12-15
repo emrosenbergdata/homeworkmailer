@@ -1,5 +1,3 @@
-import '../imaging/page_analyzer.dart';
-
 /// Two pages (by position, 0-based) that may be the same photo.
 class DuplicatePair {
   const DuplicatePair({
@@ -24,28 +22,18 @@ class DuplicatePair {
       'Pages ${firstIndex + 1} and ${secondIndex + 1} may be duplicates.';
 }
 
-/// Compares every page with every other page (spec §5.2).
-/// [fingerprints] may contain nulls for pages that couldn't be analyzed.
+/// Lists every pair of pages that [isMatch] says look alike (spec §5.2).
 List<DuplicatePair> findDuplicatePairs({
   required List<int> pageIds,
-  required List<PageFingerprint?> fingerprints,
-  required DuplicateThresholds thresholds,
-}) {
-  final pairs = <DuplicatePair>[];
-  for (var j = 1; j < fingerprints.length; j++) {
-    final b = fingerprints[j];
-    if (b == null) continue;
-    for (var i = 0; i < j; i++) {
-      final a = fingerprints[i];
-      if (a != null && a.matches(b, thresholds)) {
-        pairs.add(DuplicatePair(
+  required bool Function(int firstPageId, int secondPageId) isMatch,
+}) => [
+  for (var j = 1; j < pageIds.length; j++)
+    for (var i = 0; i < j; i++)
+      if (isMatch(pageIds[i], pageIds[j]))
+        DuplicatePair(
           firstIndex: i,
           secondIndex: j,
           firstPageId: pageIds[i],
           secondPageId: pageIds[j],
-        ));
-      }
-    }
-  }
-  return pairs;
-}
+        ),
+];

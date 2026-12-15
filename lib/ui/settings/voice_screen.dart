@@ -29,7 +29,10 @@ class VoiceScreen extends StatelessWidget {
               onChanged: state.setVoiceEnabled,
             ),
             const SizedBox(height: kGap),
-            Text('Speaking speed', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Speaking speed',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             Slider(
               value: state.speechRate,
               min: 0.2,
@@ -38,25 +41,23 @@ class VoiceScreen extends StatelessWidget {
               label: state.speechRate < 0.45
                   ? 'Slower'
                   : state.speechRate > 0.55
-                      ? 'Faster'
-                      : 'Normal',
+                  ? 'Faster'
+                  : 'Normal',
               onChanged: state.voiceEnabled ? state.setSpeechRate : null,
             ),
             const SizedBox(height: kGap),
             OutlinedButton.icon(
               onPressed: state.voiceEnabled
                   ? () => context.read<Services>().speaker.speak(
-                        spokenPageCountMessage,
-                        rate: state.speechRate,
-                      )
+                      spokenPageCountMessage,
+                      rate: state.speechRate,
+                    )
                   : null,
               icon: const Icon(Icons.volume_up),
               label: const Text('Test the voice'),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Volume follows the phone’s media volume.',
-            ),
+            const Text('Volume follows the phone’s media volume.'),
           ],
         ),
       ),

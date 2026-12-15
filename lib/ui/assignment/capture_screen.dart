@@ -89,11 +89,12 @@ class _CaptureScreenState extends State<CaptureScreen>
     } on CameraException catch (e) {
       if (!mounted) return;
       setState(() {
-        _cameraError = e.code.contains('AccessDenied') ||
+        _cameraError =
+            e.code.contains('AccessDenied') ||
                 e.code.contains('PermanentlyDenied')
             ? 'HomeworkMailer needs permission to use the camera. Allow it '
-                'in the phone’s Settings → Apps → HomeworkMailer → '
-                'Permissions.'
+                  'in the phone’s Settings → Apps → HomeworkMailer → '
+                  'Permissions.'
             : 'The camera couldn’t start. Close the app and try again.';
       });
     }
@@ -177,8 +178,8 @@ class _CaptureScreenState extends State<CaptureScreen>
     final title = replacing != null
         ? 'Retake page ${replacing.pageNumber}'
         : captured >= expected
-            ? 'All pages photographed'
-            : 'Page ${captured + 1} of $expected';
+        ? 'All pages photographed'
+        : 'Page ${captured + 1} of $expected';
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -290,8 +291,9 @@ class _CaptureScreenState extends State<CaptureScreen>
                             style: TextButton.styleFrom(
                               foregroundColor: Colors.white,
                             ),
-                            onPressed:
-                                (captured == 0 || busy) ? null : _goToReview,
+                            onPressed: (captured == 0 || busy)
+                                ? null
+                                : _goToReview,
                             icon: const Icon(Icons.checklist),
                             label: const Text('Review'),
                           )

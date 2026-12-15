@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeworkmailer/data/app_database.dart';
@@ -6,7 +8,6 @@ import 'package:homeworkmailer/data/image_store.dart';
 import 'package:homeworkmailer/data/models.dart';
 import 'package:homeworkmailer/data/repositories.dart';
 import 'package:homeworkmailer/data/submission_repository.dart';
-import 'package:homeworkmailer/imaging/hashing.dart';
 import 'package:homeworkmailer/imaging/page_analyzer.dart';
 import 'package:homeworkmailer/imaging/quality.dart';
 import 'package:homeworkmailer/services/services.dart';
@@ -21,19 +22,34 @@ Future<PageAnalysis> fakeAnalyze(String path) async {
   final content = await File(path).readAsString();
   if (content == 'broken') throw const FormatException('bad image');
   final seed = content.codeUnits.fold<int>(0, (a, b) => a * 31 + b) & 0xff;
-  ImageHash hash(int bits) => ImageHash.fromBits(
-        List.generate(bits, (i) => ((seed * 2654435761 + i * 40503) >> 7).isOdd),
-      );
-  final p = hash(64);
-  final d = hash(256);
+  // Random points: the same content gives identical points (a match),
+  // different content gives unrelated ones.
+  final random = Random(seed);
+  const count = 60;
   return PageAnalysis(
     width: 100,
     height: 100,
-    metrics: const QualityMetrics(blurScore: 100, brightness: 150, contrast: 40),
+    metrics: const QualityMetrics(
+      blurScore: 100,
+      brightness: 150,
+      contrast: 40,
+    ),
     issues: content == 'blurry'
         ? const [QualityIssue(QualityIssueKind.blurry, IssueSeverity.fail)]
         : const [],
-    fingerprint: PageFingerprint(pHashes: [p, p, p, p], dHashes: [d, d, d, d]),
+    features: PageFeatures(
+      width: 800,
+      height: 800,
+      xs: Float32List.fromList([
+        for (var i = 0; i < count; i++) random.nextDouble() * 800,
+      ]),
+      ys: Float32List.fromList([
+        for (var i = 0; i < count; i++) random.nextDouble() * 800,
+      ]),
+      descriptors: Uint32List.fromList([
+        for (var i = 0; i < count * 8; i++) random.nextInt(1 << 32),
+      ]),
+    ),
   );
 }
 
@@ -72,14 +88,14 @@ void main() {
   });
 
   Future<AssignmentSession> openSession() => AssignmentSession.open(
-        submissionId,
-        repository: repo,
-        services: Services(
-          images: images,
-          speaker: RecordingSpeaker(),
-          analyze: fakeAnalyze,
-        ),
-      );
+    submissionId,
+    repository: repo,
+    services: Services(
+      images: images,
+      speaker: RecordingSpeaker(),
+      analyze: fakeAnalyze,
+    ),
+  );
 
   /// Writes a fake camera photo containing [content].
   Future<String> photo(String content) async {
@@ -106,8 +122,10 @@ void main() {
     final result = await session.addCapture(await photo('A'));
 
     expect(result.newDuplicates, hasLength(1));
-    expect(result.newDuplicates.single.message,
-        'Pages 1 and 3 may be duplicates.');
+    expect(
+      result.newDuplicates.single.message,
+      'Pages 1 and 3 may be duplicates.',
+    );
 
     await session.keepBoth(result.newDuplicates.single);
     expect(session.unresolvedDuplicates, isEmpty);
@@ -123,8 +141,10 @@ void main() {
     await session.addCapture(await photo('A'));
     final oldPath = session.imagePath(session.pages[1]);
 
-    final result =
-        await session.replacePage(session.pages[1], await photo('C'));
+    final result = await session.replacePage(
+      session.pages[1],
+      await photo('C'),
+    );
     expect(result.newDuplicates, isEmpty);
     expect(result.page.pageNumber, 2);
     expect(File(oldPath).existsSync(), isFalse);
@@ -151,7 +171,7 @@ void main() {
     expect(blurry.page.hasFailedQuality, isTrue);
 
     final broken = await session.addCapture(await photo('broken'));
-    expect(broken.page.fingerprint, isNull);
+    expect(broken.page.features, isNull);
     expect(broken.page.issues.single.kind, QualityIssueKind.notChecked);
     expect(File(session.imagePath(broken.page)).existsSync(), isTrue);
   });
@@ -161,7 +181,10 @@ void main() {
     await session.addCapture(await photo('A'));
     await session.discard();
     expect(await repo.get(submissionId), isNull);
-    expect(Directory('${images.root.path}/$submissionId').existsSync(), isFalse);
+    expect(
+      Directory('${images.root.path}/$submissionId').existsSync(),
+      isFalse,
+    );
   });
 
   test('image paths cannot escape the private folder', () {

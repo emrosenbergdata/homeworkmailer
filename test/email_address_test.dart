@@ -49,11 +49,13 @@ void main() {
     expect(EmailAddress.normalize('  Mom@Example.COM '), 'mom@example.com');
   });
 
-  test('dedupe removes blanks and case-insensitive repeats, keeps first form',
-      () {
-    expect(
-      EmailAddress.dedupe(['Mom@x.com', '', 'dad@x.com', 'mom@X.com ']),
-      ['Mom@x.com', 'dad@x.com'],
-    );
-  });
+  test(
+    'dedupe removes blanks and case-insensitive repeats, keeps first form',
+    () {
+      expect(
+        EmailAddress.dedupe(['Mom@x.com', '', 'dad@x.com', 'mom@X.com ']),
+        ['Mom@x.com', 'dad@x.com'],
+      );
+    },
+  );
 }

@@ -24,7 +24,7 @@ class AssignmentSession extends ChangeNotifier {
     this._repo,
     this._images,
     this._analyze,
-    this._thresholds,
+    this._checkDuplicates,
     this._submission,
     this._pages,
   );
@@ -36,20 +36,26 @@ class AssignmentSession extends ChangeNotifier {
   }) async {
     final submission = await repository.get(submissionId);
     if (submission == null) throw StateError('Assignment not found');
-    return AssignmentSession._(
+    final session = AssignmentSession._(
       repository,
       services.images,
       services.analyze,
-      services.imaging.duplicates,
+      services.checkDuplicates,
       submission,
       await repository.pages(submissionId),
     );
+    await session._compareNewPairs();
+    return session;
   }
 
   final SubmissionRepository _repo;
   final ImageStore _images;
   final PageAnalyzer _analyze;
-  final DuplicateThresholds _thresholds;
+  final DuplicateChecker _checkDuplicates;
+
+  /// Comparison results by [DuplicatePair.pairKey]. Page ids never change
+  /// (a retake gets a new id), so results stay valid.
+  final Map<String, bool> _matches = {};
 
   Submission _submission;
   List<SubmissionPage> _pages;
@@ -62,10 +68,9 @@ class AssignmentSession extends ChangeNotifier {
   String imagePath(SubmissionPage page) => _images.absolute(page.originalPath);
 
   List<DuplicatePair> get duplicatePairs => findDuplicatePairs(
-        pageIds: [for (final p in _pages) p.id],
-        fingerprints: [for (final p in _pages) p.fingerprint],
-        thresholds: _thresholds,
-      );
+    pageIds: [for (final p in _pages) p.id],
+    isMatch: (a, b) => _matches[DuplicatePair.pairKey(a, b)] ?? false,
+  );
 
   List<DuplicatePair> get unresolvedDuplicates => duplicatePairs
       .where((d) => !_submission.confirmedDuplicates.contains(d.key))
@@ -74,8 +79,7 @@ class AssignmentSession extends ChangeNotifier {
   /// Adds a new photo at the end.
   Future<CaptureResult> addCapture(String tempPath) =>
       _withProcessing(() async {
-        final relative =
-            await _images.importCapture(_submission.id, tempPath);
+        final relative = await _images.importCapture(_submission.id, tempPath);
         final id = await _repo.addPage(
           _submission.id,
           relative,
@@ -87,10 +91,12 @@ class AssignmentSession extends ChangeNotifier {
   /// Replaces [old] with a retaken photo in the same position.
   Future<CaptureResult> replacePage(SubmissionPage old, String tempPath) =>
       _withProcessing(() async {
-        final relative =
-            await _images.importCapture(_submission.id, tempPath);
-        final id =
-            await _repo.replacePage(old, relative, await _tryAnalyze(relative));
+        final relative = await _images.importCapture(_submission.id, tempPath);
+        final id = await _repo.replacePage(
+          old,
+          relative,
+          await _tryAnalyze(relative),
+        );
         await _images.deleteImage(old.originalPath);
         return _resultFor(id);
       });
@@ -111,10 +117,10 @@ class AssignmentSession extends ChangeNotifier {
 
   /// The student says these two pages are intentionally alike.
   Future<void> keepBoth(DuplicatePair pair) async {
-    await _repo.setConfirmedDuplicates(
-      _submission.id,
-      {..._submission.confirmedDuplicates, pair.key},
-    );
+    await _repo.setConfirmedDuplicates(_submission.id, {
+      ..._submission.confirmedDuplicates,
+      pair.key,
+    });
     await _reload();
   }
 
@@ -164,6 +170,30 @@ class AssignmentSession extends ChangeNotifier {
   Future<void> _reload() async {
     _submission = (await _repo.get(_submission.id))!;
     _pages = await _repo.pages(_submission.id);
+    await _compareNewPairs();
     notifyListeners();
+  }
+
+  /// Compares every pair of pages not compared yet. Pages that couldn't be
+  /// analyzed are skipped.
+  Future<void> _compareNewPairs() async {
+    final keys = <String>[];
+    final pairs = <(PageFeatures, PageFeatures)>[];
+    for (var j = 1; j < _pages.length; j++) {
+      final b = _pages[j].features;
+      if (b == null) continue;
+      for (var i = 0; i < j; i++) {
+        final a = _pages[i].features;
+        final key = DuplicatePair.pairKey(_pages[i].id, _pages[j].id);
+        if (a == null || _matches.containsKey(key)) continue;
+        keys.add(key);
+        pairs.add((a, b));
+      }
+    }
+    if (pairs.isEmpty) return;
+    final results = await _checkDuplicates(pairs);
+    for (var k = 0; k < keys.length; k++) {
+      _matches[keys[k]] = results[k];
+    }
   }
 }

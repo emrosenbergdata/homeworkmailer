@@ -27,20 +27,20 @@ void main() {
       final repo = ProfileRepository(database.db);
       expect(await repo.load(), isNull);
 
-      await repo.save(const StudentProfile(
-        firstName: ' Sam ',
-        lastName: 'Lee',
-        schoolName: '  ',
-      ));
+      await repo.save(
+        const StudentProfile(
+          firstName: ' Sam ',
+          lastName: 'Lee',
+          schoolName: '  ',
+        ),
+      );
       var profile = (await repo.load())!;
       expect(profile.fullName, 'Sam Lee');
       expect(profile.schoolName, isNull);
 
-      await repo.save(const StudentProfile(
-        firstName: 'Sam',
-        lastName: 'Lee',
-        grade: '7',
-      ));
+      await repo.save(
+        const StudentProfile(firstName: 'Sam', lastName: 'Lee', grade: '7'),
+      );
       profile = (await repo.load())!;
       expect(profile.grade, '7');
     });
@@ -51,13 +51,15 @@ void main() {
     setUp(() => repo = ClassRepository(database.db));
 
     test('saves a class with extra teachers and CCs', () async {
-      final id = await repo.save(const SchoolClass(
-        subjectName: 'Chemistry',
-        teacherName: 'Ms. Ray',
-        teacherEmail: 'ray@school.org',
-        additionalTeacherEmails: ['aide@school.org'],
-        ccEmails: ['tutor@gmail.com', 'coach@x.org'],
-      ));
+      final id = await repo.save(
+        const SchoolClass(
+          subjectName: 'Chemistry',
+          teacherName: 'Ms. Ray',
+          teacherEmail: 'ray@school.org',
+          additionalTeacherEmails: ['aide@school.org'],
+          ccEmails: ['tutor@gmail.com', 'coach@x.org'],
+        ),
+      );
 
       final classes = await repo.list();
       expect(classes, hasLength(1));
@@ -72,16 +74,17 @@ void main() {
     });
 
     test('updating replaces the recipient lists', () async {
-      final id = await repo.save(const SchoolClass(
-        subjectName: 'English',
-        ccEmails: ['old@x.com'],
-      ));
-      await repo.save(SchoolClass(
-        id: id,
-        subjectName: 'English 7',
-        teacherEmail: 'new@school.org',
-        ccEmails: const ['new@x.com'],
-      ));
+      final id = await repo.save(
+        const SchoolClass(subjectName: 'English', ccEmails: ['old@x.com']),
+      );
+      await repo.save(
+        SchoolClass(
+          id: id,
+          subjectName: 'English 7',
+          teacherEmail: 'new@school.org',
+          ccEmails: const ['new@x.com'],
+        ),
+      );
 
       final c = (await repo.list()).single;
       expect(c.subjectName, 'English 7');
@@ -103,10 +106,9 @@ void main() {
     });
 
     test('deleting a class also deletes its recipients', () async {
-      final id = await repo.save(const SchoolClass(
-        subjectName: 'History',
-        ccEmails: ['a@x.com'],
-      ));
+      final id = await repo.save(
+        const SchoolClass(subjectName: 'History', ccEmails: ['a@x.com']),
+      );
       await repo.delete(id);
       expect(await repo.list(), isEmpty);
       final leftovers = await database.db.query('class_recipients');

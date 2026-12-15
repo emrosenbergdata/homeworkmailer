@@ -41,8 +41,7 @@ class SubmissionRepository {
   }
 
   Future<Submission?> get(int id) async {
-    final rows =
-        await _db.rawQuery('$_selectWithCount WHERE s.id = ?', [id]);
+    final rows = await _db.rawQuery('$_selectWithCount WHERE s.id = ?', [id]);
     return rows.isEmpty ? null : Submission.fromRow(rows.first);
   }
 
@@ -85,24 +84,27 @@ class SubmissionRepository {
   }
 
   Map<String, Object?> _pageValues(String originalPath, PageAnalysis? a) => {
-        'original_path': originalPath,
-        'width': a?.width,
-        'height': a?.height,
-        'blur_score': a?.metrics.blurScore,
-        'brightness': a?.metrics.brightness,
-        'contrast': a?.metrics.contrast,
-        'quality_issues': jsonEncode([
-          for (final issue in a?.issues ??
+    'original_path': originalPath,
+    'width': a?.width,
+    'height': a?.height,
+    'blur_score': a?.metrics.blurScore,
+    'brightness': a?.metrics.brightness,
+    'contrast': a?.metrics.contrast,
+    'quality_issues': jsonEncode([
+      for (final issue
+          in a?.issues ??
               const [
-                QualityIssue(QualityIssueKind.notChecked, IssueSeverity.warning),
+                QualityIssue(
+                  QualityIssueKind.notChecked,
+                  IssueSeverity.warning,
+                ),
               ])
-            issue.toJson(),
-        ]),
-        'quality_acknowledged': 0,
-        'phash': a?.fingerprint.encodePHashes(),
-        'dhash': a?.fingerprint.encodeDHashes(),
-        'created_at': _now(),
-      };
+        issue.toJson(),
+    ]),
+    'quality_acknowledged': 0,
+    'features': a?.features.encode(),
+    'created_at': _now(),
+  };
 
   /// Adds a page at the end. [analysis] is null if the photo couldn't be
   /// analyzed; the page is kept and flagged for a manual look.
@@ -135,7 +137,11 @@ class SubmissionRepository {
     PageAnalysis? analysis,
   ) async {
     final id = await _db.transaction((txn) async {
-      await txn.delete('submission_pages', where: 'id = ?', whereArgs: [old.id]);
+      await txn.delete(
+        'submission_pages',
+        where: 'id = ?',
+        whereArgs: [old.id],
+      );
       return txn.insert('submission_pages', {
         'submission_id': old.submissionId,
         'page_number': old.pageNumber,
@@ -149,8 +155,11 @@ class SubmissionRepository {
   /// Removes a page record and renumbers the rest (not the image file).
   Future<void> deletePage(SubmissionPage page) async {
     await _db.transaction((txn) async {
-      await txn
-          .delete('submission_pages', where: 'id = ?', whereArgs: [page.id]);
+      await txn.delete(
+        'submission_pages',
+        where: 'id = ?',
+        whereArgs: [page.id],
+      );
       await txn.rawUpdate(
         'UPDATE submission_pages SET page_number = page_number - 1 '
         'WHERE submission_id = ? AND page_number > ?',

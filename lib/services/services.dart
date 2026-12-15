@@ -1,6 +1,7 @@
 import 'dart:isolate';
 
 import '../data/image_store.dart';
+import '../imaging/features.dart';
 import '../imaging/page_analyzer.dart';
 import 'speech.dart';
 
@@ -11,17 +12,37 @@ typedef PageAnalyzer = Future<PageAnalysis> Function(String absolutePath);
 PageAnalyzer backgroundAnalyzer(ImagingConfig config) =>
     (path) => Isolate.run(() => analyzeImageFile(path, config));
 
+/// Decides, for each pair of pages, whether they show the same page.
+typedef DuplicateChecker = Future<List<bool>> Function(
+  List<(PageFeatures, PageFeatures)> pairs,
+);
+
+/// Compares pages on a background thread.
+DuplicateChecker backgroundDuplicateChecker(DuplicateThresholds t) =>
+    (pairs) => Isolate.run(() => _compareAll(pairs, t));
+
+/// Compares pages right away, with the default thresholds (for tests).
+Future<List<bool>> compareNow(List<(PageFeatures, PageFeatures)> pairs) async =>
+    _compareAll(pairs, const DuplicateThresholds());
+
+List<bool> _compareAll(
+  List<(PageFeatures, PageFeatures)> pairs,
+  DuplicateThresholds t,
+) => [for (final (a, b) in pairs) compareFeatures(a, b, t).isDuplicate];
+
 /// Long-lived helpers shared by the screens.
 class Services {
   const Services({
     required this.images,
     required this.speaker,
     required this.analyze,
+    this.checkDuplicates = compareNow,
     this.imaging = const ImagingConfig(),
   });
 
   final ImageStore images;
   final Speaker speaker;
   final PageAnalyzer analyze;
+  final DuplicateChecker checkDuplicates;
   final ImagingConfig imaging;
 }

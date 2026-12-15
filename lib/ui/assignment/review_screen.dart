@@ -152,8 +152,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     children: [
                       Text(
                         'Before you can submit:',
-                        style: textTheme.titleMedium
-                            ?.copyWith(color: colors.onErrorContainer),
+                        style: textTheme.titleMedium?.copyWith(
+                          color: colors.onErrorContainer,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       for (final problem in validation.problems)
@@ -228,10 +229,10 @@ class _ReviewScreenState extends State<ReviewScreen> {
           child: FilledButton.icon(
             onPressed: validation.canSubmit
                 ? () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Sending is coming in the next version.'),
-                      ),
-                    )
+                    const SnackBar(
+                      content: Text('Sending is coming in the next version.'),
+                    ),
+                  )
                 : null,
             icon: const Icon(Icons.send),
             label: const Text('Submit Assignment'),
@@ -336,7 +337,9 @@ class _PageCard extends StatelessWidget {
                         child: Text(
                           issue.message(page.pageNumber),
                           style: TextStyle(
-                            color: issue.isFail ? colors.error : colors.tertiary,
+                            color: issue.isFail
+                                ? colors.error
+                                : colors.tertiary,
                           ),
                         ),
                       ),
@@ -370,8 +373,10 @@ class _PageCard extends StatelessWidget {
                           TextButton.icon(
                             onPressed: () => session.keepBoth(d),
                             icon: const Icon(Icons.done_all),
-                            label: Text('Keep both (${d.firstIndex + 1} '
-                                '& ${d.secondIndex + 1})'),
+                            label: Text(
+                              'Keep both (${d.firstIndex + 1} '
+                              '& ${d.secondIndex + 1})',
+                            ),
                           ),
                       IconButton(
                         tooltip: 'Move page up',
