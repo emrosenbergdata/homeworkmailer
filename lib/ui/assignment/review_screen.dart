@@ -142,6 +142,18 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 ),
               ),
             ),
+            if (!countMatches && pages.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton.icon(
+                  onPressed: () => session.setExpectedPages(pages.length),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(
+                    'This assignment has ${pages.length} '
+                    '${pages.length == 1 ? 'page' : 'pages'} – change it',
+                  ),
+                ),
+              ),
             if (!validation.canSubmit)
               Card(
                 color: colors.errorContainer,

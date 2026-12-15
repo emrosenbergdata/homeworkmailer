@@ -115,6 +115,12 @@ class AssignmentSession extends ChangeNotifier {
     await _reload();
   }
 
+  /// The student corrects the number of pages the assignment has.
+  Future<void> setExpectedPages(int count) async {
+    await _repo.setExpectedPages(_submission.id, count);
+    await _reload();
+  }
+
   /// The student says these two pages are intentionally alike.
   Future<void> keepBoth(DuplicatePair pair) async {
     await _repo.setConfirmedDuplicates(_submission.id, {

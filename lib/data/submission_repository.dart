@@ -57,6 +57,14 @@ class SubmissionRepository {
   Future<void> setConfirmedDuplicates(int id, Set<String> keys) =>
       _update(id, {'confirmed_duplicates': jsonEncode(keys.toList()..sort())});
 
+  /// Changes how many pages the student says the assignment has.
+  Future<void> setExpectedPages(int id, int expectedPages) {
+    if (expectedPages < 1) {
+      throw ArgumentError.value(expectedPages, 'expectedPages', 'must be > 0');
+    }
+    return _update(id, {'expected_pages': expectedPages});
+  }
+
   /// Deletes the submission and its page records (not the image files).
   Future<void> delete(int id) async {
     await _db.delete('submissions', where: 'id = ?', whereArgs: [id]);

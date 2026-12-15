@@ -103,8 +103,24 @@ class _CaptureScreenState extends State<CaptureScreen>
   Future<void> _takePhoto() async {
     final camera = _camera;
     if (camera == null || !camera.value.isInitialized || _taking) return;
-    setState(() => _taking = true);
     final session = context.read<AssignmentSession>();
+    final expected = session.expectedPages;
+    if (widget.replacing == null && session.pages.length >= expected) {
+      // Extra photos are allowed (e.g. the page count was wrong), but ask so
+      // a student doesn't take them by accident.
+      final ok = await confirmAction(
+        context,
+        title: 'Take an extra photo?',
+        message:
+            'You said this assignment has $expected '
+            '${expected == 1 ? 'page' : 'pages'}, and you’ve photographed '
+            'all of them. If it really has more pages, you can change the '
+            'number on the review screen.',
+        confirmLabel: 'Take extra photo',
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _taking = true);
     try {
       final photo = await camera.takePicture();
       final result = widget.replacing == null
@@ -114,8 +130,12 @@ class _CaptureScreenState extends State<CaptureScreen>
       _showWarnings(result);
       if (widget.replacing != null) {
         Navigator.pop(context);
-      } else if (_warnings.isEmpty &&
-          session.pages.length == session.expectedPages) {
+      } else if (_warnings.isEmpty && session.pages.length == expected) {
+        final done =
+            'All $expected ${expected == 1 ? 'page' : 'pages'} photographed.';
+        announce(context, done);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(done)));
         _goToReview();
       }
     } on CameraException {

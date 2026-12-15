@@ -150,6 +150,19 @@ void main() {
     expect(File(oldPath).existsSync(), isFalse);
   });
 
+  test('the expected page count can be corrected', () async {
+    final session = await openSession();
+    for (final c in ['A', 'B', 'C', 'D']) {
+      await session.addCapture(await photo(c));
+    }
+    expect(session.expectedPages, 3);
+
+    await session.setExpectedPages(4);
+    expect(session.expectedPages, 4);
+    expect((await openSession()).expectedPages, 4);
+    expect(() => session.setExpectedPages(0), throwsArgumentError);
+  });
+
   test('delete renumbers pages; move changes order', () async {
     final session = await openSession();
     for (final c in ['A', 'B', 'C']) {
