@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -5,12 +7,14 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'data/app_database.dart';
 import 'data/image_store.dart';
+import 'data/photo_cleanup.dart';
 import 'imaging/page_analyzer.dart';
 import 'email/gmail_provider.dart';
 import 'email/google_config.dart';
 import 'services/services.dart';
 import 'services/sharing.dart';
 import 'services/speech.dart';
+import 'services/storage_space.dart';
 import 'state/app_state.dart';
 
 Future<void> main() async {
@@ -31,7 +35,16 @@ Future<void> main() async {
     render: backgroundRenderer(imaging),
     share: shareWithPhone,
     exportFolder: appExportFolder,
+    storageSpace: readStorageSpace,
     imaging: imaging,
+  );
+
+  // Photos of sent assignments past the student's keeping time. In the
+  // background: the app opens straight away.
+  unawaited(
+    PhotoCleanup(state.submissions, services.images)
+        .run(state.photoKeeping)
+        .then((_) => state.reloadSubmissions(), onError: (Object _) {}),
   );
 
   runApp(

@@ -6,6 +6,7 @@ import '../export_screen.dart';
 import 'classes_screen.dart';
 import 'global_cc_screen.dart';
 import 'info_screens.dart';
+import 'photo_storage_screen.dart';
 import 'email_account_screen.dart';
 import 'profile_screen.dart';
 import 'voice_screen.dart';
@@ -69,6 +70,16 @@ class SettingsScreen extends StatelessWidget {
                     : 'Spoken warnings off',
               ),
               onTap: () => _open(context, const VoiceScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Photo Storage'),
+              subtitle: Text(
+                state.photoKeeping.days == null
+                    ? 'Photos kept until you delete them'
+                    : 'Photos kept ${state.photoKeeping.label} after sending',
+              ),
+              onTap: () => _open(context, const PhotoStorageScreen()),
             ),
             ListTile(
               leading: const Icon(Icons.ios_share),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/photo_cleanup.dart';
 import '../data/submission_models.dart';
 import '../domain/email_composition.dart';
 import '../email/email_provider.dart';
@@ -89,6 +90,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           'Sent ${formatWhen(context, s.sentAt)}',
                           if (s.resendCount == 1) 'resent once',
                           if (s.resendCount > 1) 'resent ${s.resendCount}×',
+                          if (s.photosDeletedAt != null) 'photos deleted',
                         ].join(' · '),
                       ),
                       trailing: const Icon(Icons.chevron_right),
@@ -125,6 +127,36 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
   List<SendRecord> _log = const [];
   bool _sending = false;
   bool _exporting = false;
+
+  Future<void> _deletePhotos() async {
+    final state = context.read<AppState>();
+    final images = context.read<Services>().images;
+    final ok = await confirmAction(
+      context,
+      title: 'Delete this assignment’s photos?',
+      message:
+          'You won’t be able to send it again or export its photos. The '
+          'record of when it was sent stays.',
+      confirmLabel: 'Delete photos',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final deleted = await PhotoCleanup(
+      state.submissions,
+      images,
+    ).deletePhotos(widget.submissionId);
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          deleted
+              ? 'Photos deleted.'
+              : 'The photos can’t be deleted while it’s being sent.',
+        ),
+      ),
+    );
+  }
 
   Future<void> _exportPhotos() async {
     setState(() => _exporting = true);
@@ -285,35 +317,54 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
                       ),
                     ),
                   const SizedBox(height: kGap),
-                  FilledButton.tonalIcon(
-                    onPressed: _sending ? null : _sendAgain,
-                    icon: _sending
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.forward_to_inbox),
-                    label: Text(_sending ? 'Sending…' : 'Send again'),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Use this if the teacher says they didn’t get it.',
-                    style: textTheme.bodySmall,
-                  ),
+                  _Detail('Photos', _photoStatus(context, s)),
                   const SizedBox(height: kGap),
-                  OutlinedButton.icon(
-                    onPressed: _exporting || _sending ? null : _exportPhotos,
-                    icon: const Icon(Icons.folder_zip_outlined),
-                    label: Text(
-                      _exporting ? 'Exporting…' : 'Export photos (ZIP)',
+                  if (s.hasPhotos) ...[
+                    FilledButton.tonalIcon(
+                      onPressed: _sending ? null : _sendAgain,
+                      icon: _sending
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.forward_to_inbox),
+                      label: Text(_sending ? 'Sending…' : 'Send again'),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Save a copy of this assignment’s photos, for example to '
-                    'Google Drive.',
-                    style: textTheme.bodySmall,
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Use this if the teacher says they didn’t get it.',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: kGap),
+                    OutlinedButton.icon(
+                      onPressed: _exporting || _sending ? null : _exportPhotos,
+                      icon: const Icon(Icons.folder_zip_outlined),
+                      label: Text(
+                        _exporting ? 'Exporting…' : 'Export photos (ZIP)',
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Save a copy of this assignment’s photos, for example '
+                      'to Google Drive.',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: _exporting || _sending ? null : _deletePhotos,
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Delete photos'),
+                    ),
+                  ] else
+                    Text(
+                      'The photos are no longer on this phone, so it can’t be '
+                      'sent again from here. If the teacher needs it, look in '
+                      'Gmail’s Sent folder and forward the email.',
+                      style: textTheme.bodySmall,
+                    ),
                   const SizedBox(height: kGap),
                   Text(_receiptNote, style: textTheme.bodySmall),
                 ],
@@ -321,6 +372,22 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
       ),
     );
   }
+}
+
+/// Whether the photos are still on the phone, and until when.
+String _photoStatus(BuildContext context, Submission s) {
+  final deleted = s.photosDeletedAt;
+  if (deleted != null) {
+    return 'Deleted ${MaterialLocalizations.of(context).formatMediumDate(deleted.toLocal())}';
+  }
+  final lastSent = s.lastSentAt ?? s.sentAt;
+  final until = lastSent == null
+      ? null
+      : context.read<AppState>().photoKeeping.deleteAfter(lastSent);
+  return until == null
+      ? 'On this phone until you delete them'
+      : 'On this phone until '
+            '${MaterialLocalizations.of(context).formatMediumDate(until.toLocal())}';
 }
 
 /// Local date and time, e.g. "Dec 15, 2026, 3:45 PM".

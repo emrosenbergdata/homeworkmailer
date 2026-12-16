@@ -30,6 +30,8 @@ class Submission {
     this.providerMessageId,
     this.updatedAt,
     this.resendCount = 0,
+    this.lastSentAt,
+    this.photosDeletedAt,
   });
 
   factory Submission.fromRow(Map<String, Object?> row) => Submission(
@@ -62,6 +64,8 @@ class Submission {
         ? null
         : DateTime.parse(row['updated_at']! as String),
     resendCount: (row['resend_count'] as int?) ?? 0,
+    lastSentAt: _date(row['last_sent_at']),
+    photosDeletedAt: _date(row['photos_deleted_at']),
   );
 
   final int id;
@@ -105,7 +109,19 @@ class Submission {
 
   /// Times it was sent again after the first send (filled in by queries).
   final int resendCount;
+
+  /// The latest time Gmail accepted it, counting "Send again" (filled in
+  /// by queries).
+  final DateTime? lastSentAt;
+
+  /// When its photos were deleted from the phone; null if they're kept.
+  final DateTime? photosDeletedAt;
+
+  bool get hasPhotos => pageCount > 0 && photosDeletedAt == null;
 }
+
+DateTime? _date(Object? value) =>
+    value is String ? DateTime.parse(value) : null;
 
 List<String> _stringList(Object? json) =>
     (jsonDecode(json! as String) as List).cast<String>();

@@ -55,6 +55,27 @@ class ImageStore {
     if (await file.exists()) await file.delete();
   }
 
+  /// Bytes used by one assignment's photos.
+  Future<int> submissionBytes(int submissionId) async {
+    final folder = Directory(absolute('$submissionId'));
+    if (!await folder.exists()) return 0;
+    var total = 0;
+    await for (final entity in folder.list(recursive: true)) {
+      if (entity is File) total += await entity.length();
+    }
+    return total;
+  }
+
+  /// Bytes used by all stored photos.
+  Future<int> usedBytes() async {
+    if (!await root.exists()) return 0;
+    var total = 0;
+    await for (final entity in root.list(recursive: true)) {
+      if (entity is File) total += await entity.length();
+    }
+    return total;
+  }
+
   Future<void> deleteSubmissionImages(int submissionId) async {
     final folder = Directory(absolute('$submissionId'));
     if (await folder.exists()) await folder.delete(recursive: true);

@@ -17,7 +17,10 @@ import 'theme.dart';
 /// Save or share the submission history (CSV or PDF) and assignment photos
 /// (ZIP) through the phone's Share screen (spec §8).
 class ExportScreen extends StatefulWidget {
-  const ExportScreen({super.key});
+  const ExportScreen({super.key, this.showPhotos = false});
+
+  /// Put the Photos part first (when coming from Photo Storage).
+  final bool showPhotos;
 
   @override
   State<ExportScreen> createState() => _ExportScreenState();
@@ -119,135 +122,146 @@ class _ExportScreenState extends State<ExportScreen> {
             }
             final withPhotos = [
               for (final s in all)
-                if (s.pageCount > 0) s,
+                if (s.hasPhotos) s,
+            ];
+            final listSection = <Widget>[
+              Text('Assignment list', style: textTheme.titleMedium),
+              const SizedBox(height: 4),
+              const Text(
+                'A list of your assignments: when they were sent, who '
+                'they went to, and how many pages they had. No photos.',
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.date_range),
+                title: const Text('Dates'),
+                subtitle: Text(
+                  dates == null
+                      ? 'All dates'
+                      : '${MaterialLocalizations.of(context).formatMediumDate(dates.start)}'
+                            ' to '
+                            '${MaterialLocalizations.of(context).formatMediumDate(dates.end)}',
+                ),
+                trailing: dates == null
+                    ? const Icon(Icons.chevron_right)
+                    : IconButton(
+                        tooltip: 'Show all dates',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _dates = null),
+                      ),
+                onTap: _busy ? null : _pickDates,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Sent assignments only'),
+                subtitle: const Text(
+                  'Turn off to also list ones that weren’t sent.',
+                ),
+                value: _sentOnly,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _sentOnly = value),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _exportHistory(pdf: false),
+                icon: const Icon(Icons.table_chart_outlined),
+                label: const Text('Spreadsheet (CSV)'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _exportHistory(pdf: true),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Report to print (PDF)'),
+              ),
+              const SizedBox(height: 4),
+              Text(historyExportNote, style: textTheme.bodySmall),
+            ];
+            final photoSection = <Widget>[
+              Text('Photos', style: textTheme.titleMedium),
+              const SizedBox(height: 4),
+              const Text(
+                'Put the photos of one or more assignments into one ZIP '
+                'file, with the pages in order. Good for keeping a copy '
+                'of important work.',
+              ),
+              if (withPhotos.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('There are no photos on this phone yet.'),
+                )
+              else ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            if (_chosen.length == withPhotos.length) {
+                              _chosen.clear();
+                            } else {
+                              _chosen.addAll(withPhotos.map((s) => s.id));
+                            }
+                          }),
+                    child: Text(
+                      _chosen.length == withPhotos.length
+                          ? 'Choose none'
+                          : 'Choose all',
+                    ),
+                  ),
+                ),
+                for (final s in withPhotos)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _chosen.contains(s.id),
+                    onChanged: _busy
+                        ? null
+                        : (on) => setState(
+                            () => on == true
+                                ? _chosen.add(s.id)
+                                : _chosen.remove(s.id),
+                          ),
+                    title: Text('${s.className} – ${s.assignmentName}'),
+                    subtitle: Text(
+                      '${s.pageCount} '
+                      '${s.pageCount == 1 ? 'page' : 'pages'} · '
+                      '${s.status == SubmissionStatus.sent ? 'Sent ${formatWhen(context, s.sentAt)}' : 'Not sent'}',
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _busy || _chosen.isEmpty
+                      ? null
+                      : () => _exportPhotos(withPhotos),
+                  icon: const Icon(Icons.folder_zip_outlined),
+                  label: Text(
+                    _chosen.isEmpty
+                        ? 'Export photos (ZIP)'
+                        : 'Export photos (${_chosen.length})',
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Text(
+                'Photos are kept only on this phone. They are lost if the '
+                'app is deleted or the phone is lost, so export the ones '
+                'you want to keep.',
+                style: textTheme.bodySmall,
+              ),
             ];
             return ListView(
               padding: const EdgeInsets.all(kGap),
               children: [
-                Text('Assignment list', style: textTheme.titleMedium),
-                const SizedBox(height: 4),
-                const Text(
-                  'A list of your assignments: when they were sent, who '
-                  'they went to, and how many pages they had. No photos.',
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.date_range),
-                  title: const Text('Dates'),
-                  subtitle: Text(
-                    dates == null
-                        ? 'All dates'
-                        : '${MaterialLocalizations.of(context).formatMediumDate(dates.start)}'
-                              ' to '
-                              '${MaterialLocalizations.of(context).formatMediumDate(dates.end)}',
-                  ),
-                  trailing: dates == null
-                      ? const Icon(Icons.chevron_right)
-                      : IconButton(
-                          tooltip: 'Show all dates',
-                          icon: const Icon(Icons.close),
-                          onPressed: () => setState(() => _dates = null),
-                        ),
-                  onTap: _busy ? null : _pickDates,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Sent assignments only'),
-                  subtitle: const Text(
-                    'Turn off to also list ones that weren’t sent.',
-                  ),
-                  value: _sentOnly,
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() => _sentOnly = value),
-                ),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: _busy ? null : () => _exportHistory(pdf: false),
-                  icon: const Icon(Icons.table_chart_outlined),
-                  label: const Text('Spreadsheet (CSV)'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _exportHistory(pdf: true),
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('Report to print (PDF)'),
-                ),
-                const SizedBox(height: 4),
-                Text(historyExportNote, style: textTheme.bodySmall),
-                const Divider(height: kGap * 2),
-                Text('Photos', style: textTheme.titleMedium),
-                const SizedBox(height: 4),
-                const Text(
-                  'Put the photos of one or more assignments into one ZIP '
-                  'file, with the pages in order. Good for keeping a copy '
-                  'of important work.',
-                ),
-                if (withPhotos.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text('There are no photos on this phone yet.'),
-                  )
-                else ...[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              if (_chosen.length == withPhotos.length) {
-                                _chosen.clear();
-                              } else {
-                                _chosen.addAll(withPhotos.map((s) => s.id));
-                              }
-                            }),
-                      child: Text(
-                        _chosen.length == withPhotos.length
-                            ? 'Choose none'
-                            : 'Choose all',
-                      ),
-                    ),
-                  ),
-                  for (final s in withPhotos)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _chosen.contains(s.id),
-                      onChanged: _busy
-                          ? null
-                          : (on) => setState(
-                              () => on == true
-                                  ? _chosen.add(s.id)
-                                  : _chosen.remove(s.id),
-                            ),
-                      title: Text('${s.className} – ${s.assignmentName}'),
-                      subtitle: Text(
-                        '${s.pageCount} '
-                        '${s.pageCount == 1 ? 'page' : 'pages'} · '
-                        '${s.status == SubmissionStatus.sent ? 'Sent ${formatWhen(context, s.sentAt)}' : 'Not sent'}',
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: _busy || _chosen.isEmpty
-                        ? null
-                        : () => _exportPhotos(withPhotos),
-                    icon: const Icon(Icons.folder_zip_outlined),
-                    label: Text(
-                      _chosen.isEmpty
-                          ? 'Export photos (ZIP)'
-                          : 'Export photos of ${_chosen.length} '
-                                '${_chosen.length == 1 ? 'assignment' : 'assignments'}',
-                    ),
-                  ),
+                if (widget.showPhotos) ...[
+                  ...photoSection,
+                  const Divider(height: kGap * 2),
+                  ...listSection,
+                ] else ...[
+                  ...listSection,
+                  const Divider(height: kGap * 2),
+                  ...photoSection,
                 ],
-                const SizedBox(height: 4),
-                Text(
-                  'Photos are kept only on this phone. They are lost if the '
-                  'app is deleted or the phone is lost, so export the ones '
-                  'you want to keep.',
-                  style: textTheme.bodySmall,
-                ),
                 if (_busy)
                   const Padding(
                     padding: EdgeInsets.all(kGap),

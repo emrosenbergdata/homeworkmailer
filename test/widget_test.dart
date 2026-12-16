@@ -13,6 +13,8 @@ import 'package:homeworkmailer/services/speech.dart';
 import 'package:homeworkmailer/state/app_state.dart';
 import 'package:homeworkmailer/ui/export_screen.dart';
 import 'package:homeworkmailer/ui/settings/email_account_screen.dart';
+import 'package:homeworkmailer/ui/settings/photo_storage_screen.dart';
+import 'package:homeworkmailer/services/storage_space.dart';
 import 'package:homeworkmailer/ui/settings/voice_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -389,6 +391,68 @@ void main() {
     final csv = await tester.runAsync(() => File(shared.single).readAsString());
     expect(csv, contains('Math,Worksheet 3'));
     expect(csv, contains('Sent (accepted by Gmail),abc'));
+  });
+
+  testWidgets('photo storage shows the choice, space and low-space advice', (
+    tester,
+  ) async {
+    await openState(tester);
+    late Directory folder;
+    await tester.runAsync(() async {
+      folder = await Directory.systemTemp.createTemp('hm_space');
+    });
+    addTearDown(() => folder.delete(recursive: true));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<Services>.value(
+            value: Services(
+              images: ImageStore(folder),
+              speaker: speaker,
+              analyze: (_, _) => throw UnimplementedError(),
+              email: email,
+              storageSpace: () async => const StorageSpace(
+                free: 1024 * 1024 * 1024,
+                total: 10 * 1024 * 1024 * 1024,
+              ),
+            ),
+          ),
+          ChangeNotifierProvider<AppState>.value(value: state),
+        ],
+        child: const MaterialApp(home: PhotoStorageScreen()),
+      ),
+    );
+    for (
+      var i = 0;
+      i < 100 && find.text('Measuring…').evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(
+      find.textContaining('Photos are set to be deleted after 90 days'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Homework photos use 0 MB. You have 1.0 GB available.'),
+      findsOneWidget,
+    );
+    expect(find.text(lowStorageAdvice), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Delete photos'), 200);
+    await tester.tap(find.text('Delete photos'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('There are no photos of sent assignments.'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsNothing);
   });
 
   test('page numbers are not read as dates', () {

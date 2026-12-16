@@ -6,6 +6,7 @@ import '../email/email_provider.dart';
 import '../imaging/features.dart';
 import '../imaging/page_analyzer.dart';
 import 'speech.dart';
+import 'storage_space.dart';
 
 /// Analyzes the photo at an absolute path and, if the page's outline is
 /// clear, writes a cropped, straightened copy to [processedPath].
@@ -64,12 +65,11 @@ List<bool> _compareAll(
 
 /// Hands finished export files to the phone's Share screen, where the
 /// student picks where they go (Files, Drive, email…).
-typedef FileSharer =
-    Future<void> Function(
-      List<String> paths, {
-      required String subject,
-      required String text,
-    });
+typedef FileSharer = Future<void> Function(
+  List<String> paths, {
+  required String subject,
+  required String text,
+});
 
 /// An empty folder to write export files to before sharing them.
 typedef ExportFolder = Future<Directory> Function();
@@ -97,6 +97,7 @@ class Services {
     this.imaging = const ImagingConfig(),
     this.share = shareNowhere,
     this.exportFolder = tempExportFolder,
+    this.storageSpace = unknownStorageSpace,
   });
 
   final ImageStore images;
@@ -112,4 +113,5 @@ class Services {
   final ImagingConfig imaging;
   final FileSharer share;
   final ExportFolder exportFolder;
+  final StorageSpaceReader storageSpace;
 }

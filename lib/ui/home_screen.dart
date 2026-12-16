@@ -10,6 +10,7 @@ import 'settings/classes_screen.dart';
 import 'settings/email_account_screen.dart';
 import 'settings/profile_screen.dart';
 import 'settings/settings_screen.dart';
+import 'widgets/low_storage_warning.dart';
 import 'theme.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -61,6 +62,7 @@ class HomeScreen extends StatelessWidget {
                   style: textTheme.headlineSmall,
                 ),
               ),
+            const LowStorageWarning(padding: EdgeInsets.only(bottom: kGap)),
             if (issues.isNotEmpty)
               Card(
                 color: colors.errorContainer,

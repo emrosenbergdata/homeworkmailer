@@ -18,7 +18,10 @@ class SubmissionRepository {
                  WHERE p.submission_id = s.id) AS page_count,
                 (SELECT COUNT(*) FROM send_log l
                  WHERE l.submission_id = s.id AND l.is_resend = 1)
-                 AS resend_count
+                 AS resend_count,
+                COALESCE((SELECT MAX(l.sent_at) FROM send_log l
+                          WHERE l.submission_id = s.id), s.sent_at)
+                 AS last_sent_at
     FROM submissions s''';
 
   Future<int> create({
@@ -76,6 +79,45 @@ class SubmissionRepository {
       'ORDER BY COALESCE(s.sent_at, s.updated_at, s.created_at) DESC',
     );
     return rows.map(Submission.fromRow).toList();
+  }
+
+  // Photo keeping (spec §8.1). Only sent assignments ever lose their
+  // photos; failed, waiting and unsure ones keep them.
+
+  /// Sent assignments that still have photos and were last sent before
+  /// [cutoff]. Sending again restarts the clock.
+  Future<List<Submission>> photosDueBefore(DateTime cutoff) async {
+    final rows = await _db.rawQuery(
+      'SELECT * FROM ($_selectWithCount) '
+      'WHERE status = ? AND photos_deleted_at IS NULL AND resending = 0 '
+      'AND last_sent_at IS NOT NULL AND last_sent_at < ? '
+      'ORDER BY last_sent_at',
+      [SubmissionStatus.sent.name, cutoff.toUtc().toIso8601String()],
+    );
+    return rows.map(Submission.fromRow).toList();
+  }
+
+  /// Sent assignments whose photos are still on the phone.
+  Future<List<Submission>> sentWithPhotos() async {
+    final rows = await _db.rawQuery(
+      '$_selectWithCount WHERE s.status = ? AND s.photos_deleted_at IS NULL '
+      'ORDER BY s.sent_at',
+      [SubmissionStatus.sent.name],
+    );
+    return rows.map(Submission.fromRow).toList();
+  }
+
+  /// Records that the photos are being deleted. Returns false (and changes
+  /// nothing) unless the assignment is sent, not being sent again, and
+  /// still has its photos, so a send can never lose its photos midway.
+  Future<bool> markPhotosDeleted(int id) async {
+    final changed = await _db.rawUpdate(
+      'UPDATE submissions SET photos_deleted_at = ? '
+      'WHERE id = ? AND status = ? AND resending = 0 '
+      'AND photos_deleted_at IS NULL',
+      [_now(), id, SubmissionStatus.sent.name],
+    );
+    return changed == 1;
   }
 
   // Sending. Status changes are single UPDATEs guarded by the current

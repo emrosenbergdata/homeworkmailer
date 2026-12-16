@@ -6,6 +6,7 @@ import '../data/repositories.dart';
 import '../data/submission_models.dart';
 import '../data/submission_repository.dart';
 import '../domain/email_address.dart';
+import '../domain/photo_keeping.dart';
 import '../domain/recipients.dart';
 import '../email/email_provider.dart';
 import '../services/speech.dart';
@@ -36,6 +37,7 @@ class AppState extends ChangeNotifier {
   static const _voiceEnabledKey = 'voice_enabled';
   static const _speechRateKey = 'speech_rate';
   static const _speechVoiceKey = 'speech_voice';
+  static const _photoKeepingKey = 'photo_keeping';
 
   final ProfileRepository _profiles;
   final ClassRepository _classes;
@@ -53,6 +55,7 @@ class AppState extends ChangeNotifier {
   bool _voiceEnabled = true;
   double _speechRate = 0.5;
   SpeechVoice? _speechVoice;
+  PhotoKeeping _photoKeeping = PhotoKeeping.standard;
 
   /// Assignments started but not sent yet, newest first.
   List<Submission> get unsentSubmissions => _unsent;
@@ -61,6 +64,7 @@ class AppState extends ChangeNotifier {
 
   /// Null means the phone's default voice.
   SpeechVoice? get speechVoice => _speechVoice;
+  PhotoKeeping get photoKeeping => _photoKeeping;
 
   SchoolClass? classById(int? id) {
     for (final c in _classList) {
@@ -124,6 +128,7 @@ class AppState extends ChangeNotifier {
     _voiceEnabled = await _settings.get(_voiceEnabledKey) != 'false';
     _speechRate =
         double.tryParse(await _settings.get(_speechRateKey) ?? '') ?? 0.5;
+    _photoKeeping = PhotoKeeping.parse(await _settings.get(_photoKeepingKey));
     final savedVoice = await _settings.get(_speechVoiceKey);
     _speechVoice = savedVoice == null
         ? SpeechVoice.preferred
@@ -158,6 +163,16 @@ class AppState extends ChangeNotifier {
     // so the app's preferred voice doesn't come back.
     await _settings.set(_speechVoiceKey, voice?.saved ?? 'phone');
     _speechVoice = voice;
+    notifyListeners();
+  }
+
+  // Photo keeping
+
+  /// Saves the choice. Deleting photos that are now due is up to the
+  /// caller (after asking the student).
+  Future<void> setPhotoKeeping(PhotoKeeping keeping) async {
+    await _settings.set(_photoKeepingKey, keeping.name);
+    _photoKeeping = keeping;
     notifyListeners();
   }
 

@@ -11,7 +11,7 @@ class AppDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
   static const String fileName = 'homeworkmailer.db';
 
   static Future<AppDatabase> open({
@@ -184,4 +184,7 @@ const Map<int, List<String>> _migrations = {
     'ALTER TABLE submission_pages ADD COLUMN use_original INTEGER NOT NULL '
         'DEFAULT 0',
   ],
+  // Photo keeping (spec §8.1): when a sent assignment's photos were
+  // deleted. The assignment and its history stay.
+  7: ['ALTER TABLE submissions ADD COLUMN photos_deleted_at TEXT'],
 };

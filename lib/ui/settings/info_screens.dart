@@ -146,6 +146,17 @@ const _sections = [
     'You can also export one assignment’s photos. Open it in “Sent '
         'Assignments” and tap “Export photos (ZIP)”.',
   ]),
+  _Section(Icons.photo_library_outlined, 'Keeping your photos', [
+    'After an assignment is sent, its photos stay on this phone for a '
+        'while, in case your teacher loses the email and you need to send '
+        'it again. Then the app deletes them to save space. The list of '
+        'what you sent is never deleted.',
+    'Go to Settings → Photo Storage to choose how long: 30 days, 90 days, '
+        '1 year, or until you delete them yourself. You can also see how '
+        'much space the photos use, and delete them.',
+    'Photos of homework that wasn’t sent yet are never deleted '
+        'automatically.',
+  ]),
   _Section(Icons.lock_outline, 'Your privacy', [
     'Everything stays on this phone: your name, your classes, email '
         'addresses, and photos. Photos only go to the people on the '
