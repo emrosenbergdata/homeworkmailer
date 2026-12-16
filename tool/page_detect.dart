@@ -52,6 +52,9 @@ void main(List<String> args) {
     final detectMs = timer.elapsedMilliseconds;
     stdout.writeln(
       '$name\t${found.find.name}\t$detectMs\t'
+      'area ${found.paperArea.toStringAsFixed(2)} edges '
+      '${found.edgeCover.map((c) => c.toStringAsFixed(2)).join('/')}'
+      '${found.mayBeCutOff(settings) ? ' CUT-OFF WARNING' : ''}\t'
       '${found.corners?.toJson() ?? '-'}',
     );
 

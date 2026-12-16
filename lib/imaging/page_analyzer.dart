@@ -96,8 +96,15 @@ PageAnalysis _analyzeOriented(img.Image oriented, ImagingConfig config) {
     metrics: metrics,
     issues: [
       ...assessQuality(metrics, config.quality),
-      if (page.find == PageFind.touchesEdge)
-        const QualityIssue(QualityIssueKind.touchesEdge, IssueSeverity.warning),
+      if (page.mayBeCutOff(config.pages))
+        QualityIssue(
+          // With the outline found, the page clearly meets the edge;
+          // without it, a light table may be hiding the page's edges.
+          page.find.canCropAutomatically
+              ? QualityIssueKind.touchesEdge
+              : QualityIssueKind.edgesHidden,
+          IssueSeverity.warning,
+        ),
     ],
     features: extractFeatures(Luma.fromImage(forFeatures), config.features),
     pageFind: page.find,

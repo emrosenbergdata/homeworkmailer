@@ -67,8 +67,9 @@ const _sections = [
       'On the home screen, tap “Submit an Assignment”.',
       'Choose the class, type the assignment name, and say how many pages '
           'it has.',
-      'Take a photo of each page. Lay the page flat in good light and '
-          'fit the whole page on the screen.',
+      'Take a photo of each page. Lay the page flat on a dark table, in '
+          'good light, and fit the whole page on the screen. On a white '
+          'table the app can’t see the page’s edges.',
       'The app checks each photo. If a photo is blurry, too dark, cut off '
           'at the edge, or looks like a page you already took, it tells you '
           'out loud and on the screen.',

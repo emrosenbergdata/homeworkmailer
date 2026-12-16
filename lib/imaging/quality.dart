@@ -53,6 +53,10 @@ enum QualityIssueKind {
 
   /// The page runs off the edge of the photo, so part may be missing.
   touchesEdge,
+
+  /// The page's edges can't be seen: it may be cut off, or it's on a
+  /// surface as light as the paper.
+  edgesHidden,
 }
 
 enum IssueSeverity { warning, fail }
@@ -99,6 +103,10 @@ class QualityIssue {
       case QualityIssueKind.touchesEdge:
         return 'Page $pageNumber may be cut off at the edge of the photo. '
             'Check that nothing is missing, or retake it.';
+      case QualityIssueKind.edgesHidden:
+        return 'Page $pageNumber may be cut off, or the table is too light '
+            'to see the page’s edges. Check that nothing is missing. A dark '
+            'table works best.';
       case QualityIssueKind.notChecked:
         return 'Page $pageNumber couldn’t be checked automatically. Look at '
             'it to make sure it’s readable.';

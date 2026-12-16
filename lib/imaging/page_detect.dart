@@ -27,6 +27,8 @@ class PageDetectSettings {
     this.minSideScoreAtEdge = 0.6,
     this.edgeMargin = 0.01,
     this.maxBorderRun = 0.12,
+    this.maxShortSideCover = 0.08,
+    this.maxPaperArea = 0.9,
     this.maxOutputSide = 2400,
   });
 
@@ -61,6 +63,15 @@ class PageDetectSettings {
   /// The page "touches the edge" if more than this fraction of its outline
   /// lies along the photo's edge.
   final double maxBorderRun;
+
+  /// The page may be cut off if paper covers more than this fraction of the
+  /// photo's top or bottom (its short sides). Students often fill the
+  /// photo's width with the page, so the long sides aren't used.
+  final double maxShortSideCover;
+
+  /// …or if paper fills more than this fraction of the photo, so its edges
+  /// can't all be seen.
+  final double maxPaperArea;
 
   /// Cropped pages are at most this many pixels on their longest side.
   final int maxOutputSide;
@@ -110,9 +121,32 @@ class PageCorners {
 }
 
 class PageDetection {
-  const PageDetection(this.find, [this.corners]);
+  const PageDetection(
+    this.find, [
+    this.corners,
+    this.edgeCover = const [0, 0, 0, 0],
+    this.paperArea = 0,
+    this.shortSideCover = 0,
+  ]);
 
   final PageFind find;
+
+  /// How much of each side of the photo (top, right, bottom, left) the
+  /// paper-coloured region touches, 0–1.
+  final List<double> edgeCover;
+
+  /// Fraction of the photo the paper-coloured region covers.
+  final double paperArea;
+
+  /// Part of the page is probably outside the photo.
+  bool mayBeCutOff([PageDetectSettings s = const PageDetectSettings()]) {
+    if (find == PageFind.touchesEdge) return true;
+    return shortSideCover > s.maxShortSideCover || paperArea > s.maxPaperArea;
+  }
+
+  /// The larger of [edgeCover] on the photo's two short sides (top and
+  /// bottom of an upright portrait photo).
+  final double shortSideCover;
 
   /// Null when [find] is [PageFind.none].
   final PageCorners? corners;
@@ -141,8 +175,15 @@ PageDetection detectPage(img.Image photo, [PageDetectSettings? settings]) {
 
   // 2. The largest region is the page candidate.
   final component = _largestComponent(mask, w, h);
-  if (component == null || component.area / (w * h) < 0.1) {
-    return const PageDetection(PageFind.none);
+  if (component == null) return const PageDetection(PageFind.none);
+  final cover = component.edgeCover;
+  final area = component.area / (w * h);
+  // edgeCover is top, right, bottom, left.
+  final shortSide = h >= w
+      ? math.max(cover[0], cover[2])
+      : math.max(cover[1], cover[3]);
+  if (area < 0.1) {
+    return PageDetection(PageFind.none, null, cover, area, shortSide);
   }
 
   // 3. Fit four corners to its outline, two ways: simplifying the outline
@@ -183,11 +224,11 @@ PageDetection detectPage(img.Image photo, [PageDetectSettings? settings]) {
     best = _Fit(fromLines, PageFind.uncertain, 0, 0);
   } else {
     // Something bright, but no clear four-cornered shape.
-    return const PageDetection(PageFind.uncertain);
+    return PageDetection(PageFind.uncertain, null, cover, area, shortSide);
   }
   final q = best.quad;
   final corners = PageCorners([for (final p in q) (p.$1 / w, p.$2 / h)]);
-  return PageDetection(best.find, corners);
+  return PageDetection(best.find, corners, cover, area, shortSide);
 }
 
 class _Fit {
@@ -689,8 +730,18 @@ void _open(Uint8List mask, int w, int h, int k) =>
     mask.setAll(0, _dilate(_erode(mask, w, h, k), w, h, k));
 
 class _Component {
-  _Component(this.area, this.boundary, this.perimeter, this.outline);
+  _Component(
+    this.area,
+    this.boundary,
+    this.perimeter,
+    this.outline,
+    this.edgeCover,
+  );
   final int area;
+
+  /// For each side of the photo (top, right, bottom, left), the fraction
+  /// of it the region touches.
+  final List<double> edgeCover;
   final List<(double, double)> boundary;
 
   /// The outer outline's pixels, in order around the region.
@@ -757,7 +808,21 @@ _Component? _largestComponent(Uint8List mask, int w, int h) {
     }
   }
   final (length, outline) = _traceOutline(labels, bestLabel, w, h);
-  return _Component(bestArea, boundary, length, outline);
+  var top = 0, right = 0, bottom = 0, left = 0;
+  for (var x = 0; x < w; x++) {
+    if (labels[x] == bestLabel) top++;
+    if (labels[(h - 1) * w + x] == bestLabel) bottom++;
+  }
+  for (var y = 0; y < h; y++) {
+    if (labels[y * w] == bestLabel) left++;
+    if (labels[y * w + w - 1] == bestLabel) right++;
+  }
+  return _Component(bestArea, boundary, length, outline, [
+    top / w,
+    right / h,
+    bottom / w,
+    left / h,
+  ]);
 }
 
 /// Walks once around the outside of region [label] (Moore neighbour

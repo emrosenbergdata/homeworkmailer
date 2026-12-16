@@ -58,8 +58,18 @@ void main() {
 
   group('quality checks', () {
     test('a clear page passes', () {
-      final a = analyzeImage(fakePage(1), config);
+      final a = analyzeImage(onDesk(fakePage(1)), config);
       expect(a.issues, isEmpty, reason: 'blur=${a.metrics.blurScore}');
+    });
+
+    test('a page filling the photo may be cut off: its edges are hidden', () {
+      final a = analyzeImage(fakePage(1), config);
+      expect(a.issues.map((i) => i.kind), [QualityIssueKind.edgesHidden]);
+      expect(a.issues.single.isFail, isFalse);
+      expect(
+        a.issues.single.message(3),
+        contains('the table is too light to see the page’s edges'),
+      );
     });
 
     test('a blurred page is flagged blurry', () {

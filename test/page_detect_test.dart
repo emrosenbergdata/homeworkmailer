@@ -124,6 +124,44 @@ void main() {
       final found = detectPage(photoWithPage(960, 1280, corners));
       expect(found.find, PageFind.touchesEdge);
       expect(found.find.canCropAutomatically, isTrue);
+      expect(found.mayBeCutOff(), isTrue);
+    });
+
+    test('warns when a corner is cut off, even without four corners', () {
+      // The top-right corner is outside the photo: five-sided in the photo.
+      const corners = [
+        (100.0, 120.0),
+        (1100.0, -150.0),
+        (900.0, 1200.0),
+        (140.0, 1180.0),
+      ];
+      final found = detectPage(photoWithPage(960, 1280, corners));
+      expect(found.mayBeCutOff(), isTrue);
+    });
+
+    test('warns when the page fills the whole photo', () {
+      // Held too close: the page runs off every side.
+      const corners = [
+        (-60.0, -60.0),
+        (1020.0, -60.0),
+        (1020.0, 1340.0),
+        (-60.0, 1340.0),
+      ];
+      final found = detectPage(photoWithPage(960, 1280, corners));
+      expect(found.mayBeCutOff(), isTrue);
+    });
+
+    test('no cut-off warning for a whole page inside the photo', () {
+      const corners = [
+        (150.0, 200.0),
+        (810.0, 220.0),
+        (840.0, 1100.0),
+        (120.0, 1080.0),
+      ];
+      expect(
+        detectPage(photoWithPage(960, 1280, corners)).mayBeCutOff(),
+        isFalse,
+      );
     });
 
     test('does not crop a photo with no page in it', () {

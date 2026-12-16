@@ -332,6 +332,25 @@ class _CaptureScreenState extends State<CaptureScreen>
                 alignment: Alignment.center,
                 children: [
                   _buildPreview(),
+                  if (captured == 0 && !busy)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      top: 12,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        padding: const EdgeInsets.all(10),
+                        child: const Text(
+                          'Tip: put the page on a dark table in good light, '
+                          'and fit the whole page on the screen.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ),
                   if (busy)
                     Container(
                       color: Colors.black54,
