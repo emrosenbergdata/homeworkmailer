@@ -13,6 +13,8 @@ import 'package:homeworkmailer/services/speech.dart';
 import 'package:homeworkmailer/state/app_state.dart';
 import 'package:homeworkmailer/ui/export_screen.dart';
 import 'package:homeworkmailer/ui/settings/email_account_screen.dart';
+import 'package:homeworkmailer/ui/settings/global_cc_screen.dart';
+import 'package:homeworkmailer/services/mail_domain.dart';
 import 'package:homeworkmailer/ui/settings/photo_storage_screen.dart';
 import 'package:homeworkmailer/services/storage_space.dart';
 import 'package:homeworkmailer/ui/settings/voice_screen.dart';
@@ -453,6 +455,65 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel'), findsNothing);
+  });
+
+  testWidgets('a new address is checked for typos and a working domain', (
+    tester,
+  ) async {
+    await openState(tester);
+    final checked = <String>[];
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<Services>.value(
+            value: Services(
+              images: ImageStore(Directory.systemTemp),
+              speaker: speaker,
+              analyze: (_, _) => throw UnimplementedError(),
+              email: email,
+              checkDomain: (domain) async {
+                checked.add(domain);
+                return domain == 'nomail.example'
+                    ? DomainCheck.noMail
+                    : DomainCheck.ok;
+              },
+            ),
+          ),
+          ChangeNotifierProvider<AppState>.value(value: state),
+        ],
+        child: const MaterialApp(home: GlobalCcScreen()),
+      ),
+    );
+
+    Future<void> add(String address) async {
+      await tester.enterText(find.byType(TextField), address);
+      await tester.tap(find.byTooltip('Add'));
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // A likely typo: the fix is offered and used.
+    await add('mom@gmial.com');
+    expect(find.text('Did you mean…'), findsOneWidget);
+    await tester.tap(find.text('Yes, fix it'));
+    for (var i = 0; i < 20 && state.globalCc.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(state.globalCc.map((r) => r.email), ['mom@gmail.com']);
+    expect(checked, ['gmail.com']);
+
+    // A domain that can't receive email is refused.
+    await add('dad@nomail.example');
+    expect(find.text('Check the address'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(state.globalCc, hasLength(1));
   });
 
   test('page numbers are not read as dates', () {

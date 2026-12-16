@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/email_address.dart';
+import 'email_check.dart';
 
 /// Validator for a required email form field.
 String? requiredEmailValidator(String? value) =>
@@ -36,9 +37,25 @@ class _EmailAddFieldState extends State<EmailAddField> {
     super.dispose();
   }
 
+  bool _checking = false;
+
   Future<void> _add() async {
-    final email = _controller.text.trim();
-    final error = EmailAddress.validate(email) ?? await widget.onAdd(email);
+    if (_checking) return;
+    final typed = _controller.text.trim();
+    final syntaxError = EmailAddress.validate(typed);
+    if (syntaxError != null) {
+      setState(() => _error = syntaxError);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _checking = true;
+    });
+    final email = await checkEmailBeforeSaving(context, typed);
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (email == null) return;
+    final error = await widget.onAdd(email);
     if (!mounted) return;
     setState(() => _error = error);
     if (error == null) _controller.clear();
@@ -67,8 +84,13 @@ class _EmailAddFieldState extends State<EmailAddField> {
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: IconButton.filledTonal(
-            onPressed: _add,
-            icon: const Icon(Icons.add),
+            onPressed: _checking ? null : _add,
+            icon: _checking
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add),
             tooltip: 'Add',
             iconSize: 28,
           ),

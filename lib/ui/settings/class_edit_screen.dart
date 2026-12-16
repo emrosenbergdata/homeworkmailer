@@ -6,6 +6,7 @@ import '../../domain/email_address.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
+import '../widgets/email_check.dart';
 import '../widgets/email_fields.dart';
 
 /// Add a new class (when [existing] is null) or edit an existing one.
@@ -75,12 +76,24 @@ class _ClassEditScreenState extends State<ClassEditScreen> {
       if (!ok || !mounted) return;
     }
 
+    // A new or changed teacher address gets the typo and domain checks.
+    var teacherEmail = _teacherEmail.text.trim();
+    final unchanged =
+        EmailAddress.normalize(teacherEmail) ==
+        EmailAddress.normalize(widget.existing?.teacherEmail ?? '');
+    if (teacherEmail.isNotEmpty && !unchanged) {
+      final checked = await checkEmailBeforeSaving(context, teacherEmail);
+      if (checked == null || !mounted) return;
+      teacherEmail = checked;
+      _teacherEmail.text = checked;
+    }
+
     await state.saveClass(
       SchoolClass(
         id: widget.existing?.id,
         subjectName: name,
         teacherName: _teacherName.text,
-        teacherEmail: _teacherEmail.text,
+        teacherEmail: teacherEmail,
         additionalTeacherEmails: _additionalTo,
         ccEmails: _cc,
         active: widget.existing?.active ?? true,

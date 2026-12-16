@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'theme.dart';
+import 'widgets/email_check.dart';
 import 'widgets/dialogs.dart';
 import 'settings/email_account_screen.dart';
 import 'widgets/email_fields.dart';
@@ -66,12 +67,17 @@ class _SetupWizardState extends State<SetupWizard> {
       );
       if (!ok || !mounted) return false;
     }
+    final teacherEmail = await checkEmailBeforeSaving(
+      context,
+      _teacherEmail.text,
+    );
+    if (teacherEmail == null || !mounted) return false;
     setState(() {
       _classes.add(
         SchoolClass(
           subjectName: name,
           teacherName: _teacherName.text.trim(),
-          teacherEmail: _teacherEmail.text.trim(),
+          teacherEmail: teacherEmail,
         ),
       );
     });

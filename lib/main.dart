@@ -11,6 +11,7 @@ import 'data/photo_cleanup.dart';
 import 'imaging/page_analyzer.dart';
 import 'email/gmail_provider.dart';
 import 'email/google_config.dart';
+import 'services/mail_domain.dart';
 import 'services/services.dart';
 import 'services/sharing.dart';
 import 'services/speech.dart';
@@ -36,6 +37,7 @@ Future<void> main() async {
     share: shareWithPhone,
     exportFolder: appExportFolder,
     storageSpace: readStorageSpace,
+    checkDomain: checkMailDomain,
     imaging: imaging,
   );
 

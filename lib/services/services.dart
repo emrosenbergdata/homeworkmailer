@@ -5,6 +5,7 @@ import '../data/image_store.dart';
 import '../email/email_provider.dart';
 import '../imaging/features.dart';
 import '../imaging/page_analyzer.dart';
+import 'mail_domain.dart';
 import 'speech.dart';
 import 'storage_space.dart';
 
@@ -98,6 +99,7 @@ class Services {
     this.share = shareNowhere,
     this.exportFolder = tempExportFolder,
     this.storageSpace = unknownStorageSpace,
+    this.checkDomain = uncheckedDomain,
   });
 
   final ImageStore images;
@@ -114,4 +116,7 @@ class Services {
   final FileSharer share;
   final ExportFolder exportFolder;
   final StorageSpaceReader storageSpace;
+
+  /// Whether an email domain can receive email.
+  final MailDomainChecker checkDomain;
 }
