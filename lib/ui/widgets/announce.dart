@@ -6,12 +6,15 @@ import '../../state/app_state.dart';
 
 /// Speaks [text] aloud if spoken warnings are turned on. Callers must also
 /// show the text on screen (spec §6: never rely on audio alone).
-void announce(BuildContext context, String text) {
+void announce(BuildContext context, String text) => announcer(context)(text);
+
+/// [announce], ready to use after [context] may have gone (e.g. after a
+/// screen that was pushed on top closes).
+void Function(String text) announcer(BuildContext context) {
   final state = context.read<AppState>();
-  if (!state.voiceEnabled) return;
-  context.read<Services>().speaker.speak(
-    text,
-    rate: state.speechRate,
-    voice: state.speechVoice,
-  );
+  final speaker = context.read<Services>().speaker;
+  return (text) {
+    if (!state.voiceEnabled) return;
+    speaker.speak(text, rate: state.speechRate, voice: state.speechVoice);
+  };
 }

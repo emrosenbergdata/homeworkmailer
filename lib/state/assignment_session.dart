@@ -5,6 +5,7 @@ import '../data/submission_models.dart';
 import '../data/submission_repository.dart';
 import '../domain/duplicates.dart';
 import '../imaging/page_analyzer.dart';
+import '../imaging/quality.dart';
 import '../services/services.dart';
 
 /// Result of adding or retaking a photo, used to warn the student right away.
@@ -26,6 +27,7 @@ class AssignmentSession extends ChangeNotifier {
     this._analyze,
     this._checkDuplicates,
     this._render,
+    this._check,
     this._submission,
     this._pages,
   );
@@ -43,6 +45,7 @@ class AssignmentSession extends ChangeNotifier {
       services.analyze,
       services.checkDuplicates,
       services.render,
+      services.check,
       submission,
       await repository.pages(submissionId),
     );
@@ -55,6 +58,7 @@ class AssignmentSession extends ChangeNotifier {
   final PageAnalyzer _analyze;
   final DuplicateChecker _checkDuplicates;
   final PageRenderer _render;
+  final PageChecker _check;
 
   /// Comparison results by [DuplicatePair.pairKey]. Page ids never change
   /// (a retake gets a new id), so results stay valid.
@@ -125,7 +129,11 @@ class AssignmentSession extends ChangeNotifier {
   }
 
   /// Sends the photo as taken ([useOriginal] true) or the cleaned-up copy.
-  Future<void> setUseOriginal(SubmissionPage page, bool useOriginal) async {
+  /// Returns warnings that are new for the image now used.
+  Future<List<QualityIssue>> setUseOriginal(
+    SubmissionPage page,
+    bool useOriginal,
+  ) async {
     await _repo.updatePageImage(
       page,
       processedPath: page.processedPath,
@@ -133,7 +141,9 @@ class AssignmentSession extends ChangeNotifier {
       quarterTurns: page.quarterTurns,
       useOriginal: useOriginal,
     );
+    final added = await _recheck(page.id);
     await _reload();
+    return added;
   }
 
   /// Turns the page a quarter turn clockwise.
@@ -142,14 +152,50 @@ class AssignmentSession extends ChangeNotifier {
       : _rerender(page, PageCorners.full, 1);
 
   /// Crops the page to [corners] (in the original photo) and straightens it.
-  Future<void> crop(SubmissionPage page, PageCorners corners) =>
-      _rerender(page, corners, page.isProcessed ? page.quarterTurns : 0);
+  /// Returns warnings that are new for the cropped page.
+  Future<List<QualityIssue>> crop(
+    SubmissionPage page,
+    PageCorners corners,
+  ) async {
+    await _rerender(
+      page,
+      corners,
+      page.isProcessed ? page.quarterTurns : 0,
+      croppedByHand: true,
+    );
+    return _withProcessing(() async {
+      final added = await _recheck(page.id);
+      await _reload();
+      return added;
+    });
+  }
+
+  /// Checks the image [pageId] is now sent as and saves its warnings. Turning
+  /// alone doesn't change them, so it isn't rechecked. If the check fails, the
+  /// earlier warnings stay.
+  Future<List<QualityIssue>> _recheck(int pageId) async {
+    final page = (await _repo.pages(_submission.id))
+        .where((p) => p.id == pageId)
+        .firstOrNull;
+    if (page == null) return const [];
+    try {
+      final check = await _check(
+        photoPath: _images.absolute(page.originalPath),
+        croppedPath: page.isProcessed ? _images.absolute(page.pagePath) : null,
+        checkCutOff: !(page.isProcessed && page.croppedByHand),
+      );
+      return await _repo.updatePageQuality(page, check);
+    } on Object {
+      return const [];
+    }
+  }
 
   Future<void> _rerender(
     SubmissionPage page,
     PageCorners corners,
-    int quarterTurns,
-  ) => _withProcessing(() async {
+    int quarterTurns, {
+    bool? croppedByHand,
+  }) => _withProcessing(() async {
     final out = _images.newDerivedPath(page.originalPath);
     try {
       await _render(
@@ -168,6 +214,7 @@ class AssignmentSession extends ChangeNotifier {
       corners: corners,
       quarterTurns: quarterTurns % 4,
       useOriginal: false,
+      croppedByHand: croppedByHand,
     );
     // Only the previous derived copy; the original is never deleted here.
     final previous = page.processedPath;

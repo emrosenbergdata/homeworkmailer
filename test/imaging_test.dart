@@ -72,6 +72,29 @@ void main() {
       );
     });
 
+    test('a page on a dark desk is judged on the page, not the desk', () {
+      final photo = onDesk(fakePage(1), scale: 0.6, left: 250, top: 250);
+      final desk = img.Image(width: 1000, height: 1100);
+      img.fill(desk, color: img.ColorRgb8(30, 25, 20));
+      final onDark = img.compositeImage(
+        desk,
+        img.copyCrop(photo, x: 250, y: 250, width: 360, height: 480),
+        dstX: 250,
+        dstY: 250,
+      );
+      // The whole photo is dark…
+      final whole = measureQuality(Luma.fromImage(onDark));
+      expect(whole.brightness, lessThan(config.quality.warnDark));
+      // …but the page is found and judged on its own.
+      final a = analyzeImage(onDark, config);
+      expect(a.pageFind.canCropAutomatically, isTrue);
+      expect(
+        a.issues.map((i) => i.kind),
+        isNot(contains(QualityIssueKind.tooDark)),
+      );
+      expect(a.metrics.brightness, greaterThan(config.quality.warnDark));
+    });
+
     test('a blurred page is flagged blurry', () {
       final blurred = img.gaussianBlur(fakePage(1), radius: 12);
       final a = analyzeImage(blurred, config);

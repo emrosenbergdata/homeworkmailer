@@ -34,6 +34,7 @@ Future<void> main() async {
     email: GmailProvider(webClientId: googleWebClientId),
     checkDuplicates: backgroundDuplicateChecker(imaging.duplicates),
     render: backgroundRenderer(imaging),
+    check: backgroundChecker(imaging),
     share: shareWithPhone,
     exportFolder: appExportFolder,
     storageSpace: readStorageSpace,

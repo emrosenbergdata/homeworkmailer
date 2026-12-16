@@ -303,6 +303,7 @@ class SubmissionRepository {
     'page_corners': a?.corners?.toJson(),
     'quarter_turns': 0,
     'use_original': 0,
+    'cropped_by_hand': 0,
     'width': a?.width,
     'height': a?.height,
     'blur_score': a?.metrics.blurScore,
@@ -380,6 +381,7 @@ class SubmissionRepository {
     required PageCorners? corners,
     required int quarterTurns,
     required bool useOriginal,
+    bool? croppedByHand,
   }) async {
     await _db.update(
       'submission_pages',
@@ -388,6 +390,7 @@ class SubmissionRepository {
         'page_corners': corners?.toJson(),
         'quarter_turns': quarterTurns,
         'use_original': useOriginal ? 1 : 0,
+        if (croppedByHand != null) 'cropped_by_hand': croppedByHand ? 1 : 0,
       },
       where: 'id = ?',
       whereArgs: [page.id],
@@ -425,6 +428,35 @@ class SubmissionRepository {
     }
     await batch.commit(noResult: true);
     await _update(submissionId, const {});
+  }
+
+  /// Saves the page's warnings after it was checked again. If a warning
+  /// appears that wasn't there before, the student's earlier "Looks fine"
+  /// no longer applies. Returns the warnings that are new.
+  Future<List<QualityIssue>> updatePageQuality(
+    SubmissionPage page,
+    PageCheck check,
+  ) async {
+    final before = {for (final i in page.issues) (i.kind, i.severity)};
+    final added = [
+      for (final i in check.issues)
+        if (!before.contains((i.kind, i.severity))) i,
+    ];
+    await _db.update(
+      'submission_pages',
+      {
+        'blur_score': check.metrics.blurScore,
+        'brightness': check.metrics.brightness,
+        'contrast': check.metrics.contrast,
+        'quality_issues': jsonEncode([
+          for (final i in check.issues) i.toJson(),
+        ]),
+        if (added.isNotEmpty) 'quality_acknowledged': 0,
+      },
+      where: 'id = ?',
+      whereArgs: [page.id],
+    );
+    return added;
   }
 
   Future<void> acknowledgeQuality(int pageId) async {

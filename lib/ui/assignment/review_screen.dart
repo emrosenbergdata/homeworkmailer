@@ -7,6 +7,7 @@ import '../../data/submission_models.dart';
 import '../../domain/duplicates.dart';
 import '../../domain/submission_validation.dart';
 import '../../imaging/page_analyzer.dart';
+import '../../imaging/quality.dart';
 import '../../state/app_state.dart';
 import '../../state/assignment_session.dart';
 import '../theme.dart';
@@ -586,6 +587,13 @@ class _PageEditMenu extends StatelessWidget {
   Future<void> _choose(BuildContext context, _PageEdit edit) async {
     final session = context.read<AssignmentSession>();
     final messenger = ScaffoldMessenger.of(context);
+    final say = announcer(context);
+    // Problems that appeared with the change are spoken; they also show on
+    // the page's card. Warnings that went away are just gone.
+    void sayNew(List<QualityIssue> added) {
+      if (added.isNotEmpty) say(added.first.message(page.pageNumber));
+    }
+
     try {
       switch (edit) {
         case _PageEdit.crop:
@@ -599,13 +607,13 @@ class _PageEditMenu extends StatelessWidget {
               ),
             ),
           );
-          if (corners != null) await session.crop(page, corners);
+          if (corners != null) sayNew(await session.crop(page, corners));
         case _PageEdit.rotate:
           await session.rotate(page);
         case _PageEdit.useOriginal:
-          await session.setUseOriginal(page, true);
+          sayNew(await session.setUseOriginal(page, true));
         case _PageEdit.useProcessed:
-          await session.setUseOriginal(page, false);
+          sayNew(await session.setUseOriginal(page, false));
       }
     } on Object {
       messenger.showSnackBar(

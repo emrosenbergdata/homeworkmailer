@@ -173,6 +173,7 @@ class SubmissionPage {
     this.corners,
     this.quarterTurns = 0,
     this.useOriginal = false,
+    this.croppedByHand = false,
   });
 
   factory SubmissionPage.fromRow(Map<String, Object?> row) {
@@ -211,6 +212,7 @@ class SubmissionPage {
       },
       quarterTurns: row['quarter_turns'] as int? ?? 0,
       useOriginal: row['use_original'] == 1,
+      croppedByHand: row['cropped_by_hand'] == 1,
     );
   }
 
@@ -247,6 +249,9 @@ class SubmissionPage {
 
   /// The student chose to send the photo as taken.
   final bool useOriginal;
+
+  /// The student set the page's corners by hand.
+  final bool croppedByHand;
 
   /// The image shown and sent for this page.
   String get pagePath =>

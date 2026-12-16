@@ -114,6 +114,33 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  /// What the page re-checks were asked to do.
+  final checks = <({String photo, String? cropped, bool cutOff})>[];
+
+  /// Fake re-check: a "dark" file is a bit dark; a photo as taken
+  /// containing "edge" may be cut off.
+  Future<PageCheck> fakeCheck({
+    required String photoPath,
+    String? croppedPath,
+    required bool checkCutOff,
+  }) async {
+    checks.add((photo: photoPath, cropped: croppedPath, cutOff: checkCutOff));
+    final judged = await File(croppedPath ?? photoPath).readAsString();
+    final photo = await File(photoPath).readAsString();
+    return PageCheck(
+      const QualityMetrics(blurScore: 100, brightness: 150, contrast: 40),
+      [
+        if (judged.contains('dark'))
+          const QualityIssue(QualityIssueKind.tooDark, IssueSeverity.warning),
+        if (checkCutOff && photo.contains('edge'))
+          const QualityIssue(
+            QualityIssueKind.touchesEdge,
+            IssueSeverity.warning,
+          ),
+      ],
+    );
+  }
+
   Future<AssignmentSession> openSession({PageRenderer render = fakeRender}) =>
       AssignmentSession.open(
         submissionId,
@@ -124,6 +151,7 @@ void main() {
           analyze: fakeAnalyze,
           email: FakeEmailProvider(),
           render: render,
+          check: fakeCheck,
         ),
       );
 
@@ -225,6 +253,60 @@ void main() {
       // Still there after reopening.
       final reopened = await openSession();
       expect(reopened.pages.single.corners!.points, corners.points);
+    });
+
+    test('a crop by hand is checked again and clears "cut off"', () async {
+      checks.clear();
+      final session = await openSession();
+      await session.addCapture(await photo('page edge'));
+      // Start from a cut-off warning, as the camera would give.
+      await repo.updatePageQuality(
+        session.pages.single,
+        const PageCheck(
+          QualityMetrics(blurScore: 100, brightness: 150, contrast: 40),
+          [QualityIssue(QualityIssueKind.touchesEdge, IssueSeverity.warning)],
+        ),
+      );
+      await session.acknowledgeQuality(session.pages.single);
+
+      final added = await session.crop(session.pages.single, pageOutline);
+      expect(added, isEmpty);
+      expect(checks.last.cutOff, isFalse);
+      expect(checks.last.cropped, isNotNull);
+      final page = session.pages.single;
+      expect(page.croppedByHand, isTrue);
+      expect(page.issues, isEmpty);
+
+      // Back to the photo as taken: checked whole, cut-off included.
+      final back = await session.setUseOriginal(page, true);
+      expect(checks.last.cropped, isNull);
+      expect(checks.last.cutOff, isTrue);
+      expect(back.map((i) => i.kind), [QualityIssueKind.touchesEdge]);
+      // A new warning means the earlier "Looks fine" no longer applies.
+      expect(session.pages.single.qualityAcknowledged, isFalse);
+
+      // And the hand crop again: still no cut-off check.
+      await session.setUseOriginal(session.pages.single, false);
+      expect(checks.last.cutOff, isFalse);
+      expect(session.pages.single.issues, isEmpty);
+    });
+
+    test('an automatic crop keeps checking for "cut off"', () async {
+      checks.clear();
+      final session = await openSession();
+      await session.addCapture(await photo('page'));
+      await session.setUseOriginal(session.pages.single, true);
+      await session.setUseOriginal(session.pages.single, false);
+      expect(checks.last.cropped, isNotNull);
+      expect(checks.last.cutOff, isTrue);
+    });
+
+    test('a new problem after a crop is reported', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('dark page'));
+      final added = await session.crop(session.pages.single, pageOutline);
+      expect(added.map((i) => i.kind), [QualityIssueKind.tooDark]);
+      expect(session.pages.single.issues.single.kind, QualityIssueKind.tooDark);
     });
 
     test('a failed edit leaves the page as it was', () async {

@@ -15,7 +15,7 @@ class QualityThresholds {
     this.warnDark = 60,
     this.failBright = 245,
     this.warnBright = 230,
-    this.warnContrast = 15,
+    this.warnContrast = 8,
   });
 
   /// Variance of the Laplacian; lower = blurrier.
@@ -29,6 +29,9 @@ class QualityThresholds {
   final double warnBright;
 
   /// Standard deviation of brightness; lower = flatter, washed-out image.
+  /// Measured on the cropped page, a clear white sheet with light writing
+  /// scores only about 11–14 (calibration photos, Dec 2026), so this is
+  /// set below that.
   final double warnContrast;
 }
 

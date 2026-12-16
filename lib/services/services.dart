@@ -46,6 +46,37 @@ Future<void> renderNow(
 ) async =>
     renderPageFile(path, outPath, corners, quarterTurns, const ImagingConfig());
 
+/// Checks a page again after the student changes it (see [checkPageFiles];
+/// paths are absolute).
+typedef PageChecker = Future<PageCheck> Function({
+  required String photoPath,
+  String? croppedPath,
+  required bool checkCutOff,
+});
+
+/// Checks pages on a background thread.
+PageChecker backgroundChecker(ImagingConfig config) =>
+    ({required photoPath, croppedPath, required checkCutOff}) => Isolate.run(
+      () => checkPageFiles(
+        photoPath: photoPath,
+        croppedPath: croppedPath,
+        checkCutOff: checkCutOff,
+        config: config,
+      ),
+    );
+
+/// Checks right away, with the default settings (for tests).
+Future<PageCheck> checkNow({
+  required String photoPath,
+  String? croppedPath,
+  required bool checkCutOff,
+}) async => checkPageFiles(
+  photoPath: photoPath,
+  croppedPath: croppedPath,
+  checkCutOff: checkCutOff,
+  config: const ImagingConfig(),
+);
+
 /// Decides, for each pair of pages, whether they show the same page.
 typedef DuplicateChecker = Future<List<bool>> Function(
   List<(PageFeatures, PageFeatures)> pairs,
@@ -95,6 +126,7 @@ class Services {
     required this.email,
     this.checkDuplicates = compareNow,
     this.render = renderNow,
+    this.check = checkNow,
     this.imaging = const ImagingConfig(),
     this.share = shareNowhere,
     this.exportFolder = tempExportFolder,
@@ -112,6 +144,9 @@ class Services {
 
   /// Re-crops or turns a page after the student edits it.
   final PageRenderer render;
+
+  /// Checks a page again after a crop or a switch to the photo as taken.
+  final PageChecker check;
   final ImagingConfig imaging;
   final FileSharer share;
   final ExportFolder exportFolder;

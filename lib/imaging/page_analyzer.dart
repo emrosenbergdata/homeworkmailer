@@ -65,23 +65,26 @@ class PageAnalysis {
   final bool processed;
 }
 
+/// The result of checking the image a page will be sent as.
+class PageCheck {
+  const PageCheck(this.metrics, this.issues);
+
+  final QualityMetrics metrics;
+  final List<QualityIssue> issues;
+}
+
 /// Runs the quality checks, finds the points used to spot duplicates and
-/// looks for the page's outline. Checks run on the whole photo, so a bad
-/// crop can't hide a problem.
+/// looks for the page's outline. When the page is found clearly enough to
+/// crop, blur and lighting are judged on the cropped page, so a dark or
+/// plain table doesn't affect them; otherwise on the whole photo.
 PageAnalysis analyzeImage(img.Image photo, ImagingConfig config) =>
-    _analyzeOriented(img.bakeOrientation(photo), config);
+    _analyzeOriented(img.bakeOrientation(photo), config).$1;
 
-PageAnalysis _analyzeOriented(img.Image oriented, ImagingConfig config) {
+(PageAnalysis, img.Image?) _analyzeOriented(
+  img.Image oriented,
+  ImagingConfig config,
+) {
   final landscape = oriented.width >= oriented.height;
-  final small = img.copyResize(
-    oriented,
-    width: landscape ? config.analysisSize : null,
-    height: landscape ? null : config.analysisSize,
-    interpolation: img.Interpolation.average,
-  );
-  final luma = Luma.fromImage(small);
-  final metrics = measureQuality(luma);
-
   final forFeatures = img.copyResize(
     oriented,
     width: landscape ? config.features.imageSize : null,
@@ -90,27 +93,54 @@ PageAnalysis _analyzeOriented(img.Image oriented, ImagingConfig config) {
   );
 
   final page = detectPage(oriented, config.pages);
-  return PageAnalysis(
-    width: oriented.width,
-    height: oriented.height,
-    metrics: metrics,
-    issues: [
-      ...assessQuality(metrics, config.quality),
-      if (page.mayBeCutOff(config.pages))
-        QualityIssue(
-          // With the outline found, the page clearly meets the edge;
-          // without it, a light table may be hiding the page's edges.
-          page.find.canCropAutomatically
-              ? QualityIssueKind.touchesEdge
-              : QualityIssueKind.edgesHidden,
-          IssueSeverity.warning,
-        ),
-    ],
-    features: extractFeatures(Luma.fromImage(forFeatures), config.features),
-    pageFind: page.find,
-    corners: page.corners,
+  img.Image? cropped;
+  final corners = page.corners;
+  if (corners != null && page.find.canCropAutomatically) {
+    try {
+      cropped = warpPage(oriented, corners, config.pages);
+    } on Object {
+      cropped = null;
+    }
+  }
+  final check = _checkQuality(cropped ?? oriented, config);
+  return (
+    PageAnalysis(
+      width: oriented.width,
+      height: oriented.height,
+      metrics: check.metrics,
+      issues: [...check.issues, ..._cutOffIssues(page, config)],
+      features: extractFeatures(Luma.fromImage(forFeatures), config.features),
+      pageFind: page.find,
+      corners: corners,
+    ),
+    cropped,
   );
 }
+
+/// Blur and lighting of [image], shrunk to [ImagingConfig.analysisSize].
+PageCheck _checkQuality(img.Image image, ImagingConfig config) {
+  final landscape = image.width >= image.height;
+  final small = img.copyResize(
+    image,
+    width: landscape ? config.analysisSize : null,
+    height: landscape ? null : config.analysisSize,
+    interpolation: img.Interpolation.average,
+  );
+  final metrics = measureQuality(Luma.fromImage(small));
+  return PageCheck(metrics, assessQuality(metrics, config.quality));
+}
+
+List<QualityIssue> _cutOffIssues(PageDetection page, ImagingConfig config) => [
+  if (page.mayBeCutOff(config.pages))
+    QualityIssue(
+      // With the outline found, the page clearly meets the edge; without
+      // it, a light table may be hiding the page's edges.
+      page.find.canCropAutomatically
+          ? QualityIssueKind.touchesEdge
+          : QualityIssueKind.edgesHidden,
+      IssueSeverity.warning,
+    ),
+];
 
 /// Reads and analyzes an image file. If the page's outline is clear, also
 /// writes a cropped, straightened copy to [processedPath] (the original is
@@ -121,20 +151,10 @@ PageAnalysis analyzeImageFile(
   ImagingConfig config, {
   String? processedPath,
 }) {
-  final oriented = _readOriented(path);
-  final a = _analyzeOriented(oriented, config);
-  final corners = a.corners;
-  if (processedPath == null ||
-      corners == null ||
-      !a.pageFind.canCropAutomatically) {
-    return a;
-  }
+  final (a, cropped) = _analyzeOriented(_readOriented(path), config);
+  if (processedPath == null || cropped == null) return a;
   try {
-    _writeJpeg(
-      warpPage(oriented, corners, config.pages),
-      processedPath,
-      config,
-    );
+    _writeJpeg(cropped, processedPath, config);
   } on Object {
     // Keep the analysis; the original photo is used instead.
     return a;
@@ -146,9 +166,33 @@ PageAnalysis analyzeImageFile(
     issues: a.issues,
     features: a.features,
     pageFind: a.pageFind,
-    corners: corners,
+    corners: a.corners,
     processed: true,
   );
+}
+
+/// Checks a page again after the student changes it (spec §4.2): blur and
+/// lighting of [croppedPath] if given, otherwise of the photo at
+/// [photoPath]; and, if [checkCutOff], whether the page in the photo may be
+/// cut off. Not checked after a crop by hand: the student placed the
+/// corners. Throws [FormatException] if a file isn't a readable image.
+PageCheck checkPageFiles({
+  required String photoPath,
+  String? croppedPath,
+  required bool checkCutOff,
+  required ImagingConfig config,
+}) {
+  final photo = croppedPath == null || checkCutOff
+      ? _readOriented(photoPath)
+      : null;
+  final check = _checkQuality(
+    croppedPath == null ? photo! : _readOriented(croppedPath),
+    config,
+  );
+  return PageCheck(check.metrics, [
+    ...check.issues,
+    if (checkCutOff) ..._cutOffIssues(detectPage(photo!, config.pages), config),
+  ]);
 }
 
 /// Writes a copy of the photo at [path], cropped to [corners], straightened
