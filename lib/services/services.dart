@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:isolate';
 
 import '../data/image_store.dart';
@@ -61,6 +62,29 @@ List<bool> _compareAll(
   DuplicateThresholds t,
 ) => [for (final (a, b) in pairs) compareFeatures(a, b, t).isDuplicate];
 
+/// Hands finished export files to the phone's Share screen, where the
+/// student picks where they go (Files, Drive, email…).
+typedef FileSharer =
+    Future<void> Function(
+      List<String> paths, {
+      required String subject,
+      required String text,
+    });
+
+/// An empty folder to write export files to before sharing them.
+typedef ExportFolder = Future<Directory> Function();
+
+/// Shares nothing (for tests).
+Future<void> shareNowhere(
+  List<String> paths, {
+  required String subject,
+  required String text,
+}) async {}
+
+/// A new temporary folder (for tests).
+Future<Directory> tempExportFolder() =>
+    Directory.systemTemp.createTemp('exports');
+
 /// Long-lived helpers shared by the screens.
 class Services {
   const Services({
@@ -71,6 +95,8 @@ class Services {
     this.checkDuplicates = compareNow,
     this.render = renderNow,
     this.imaging = const ImagingConfig(),
+    this.share = shareNowhere,
+    this.exportFolder = tempExportFolder,
   });
 
   final ImageStore images;
@@ -84,4 +110,6 @@ class Services {
   /// Re-crops or turns a page after the student edits it.
   final PageRenderer render;
   final ImagingConfig imaging;
+  final FileSharer share;
+  final ExportFolder exportFolder;
 }

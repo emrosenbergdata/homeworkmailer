@@ -9,6 +9,7 @@ import 'imaging/page_analyzer.dart';
 import 'email/gmail_provider.dart';
 import 'email/google_config.dart';
 import 'services/services.dart';
+import 'services/sharing.dart';
 import 'services/speech.dart';
 import 'state/app_state.dart';
 
@@ -28,6 +29,8 @@ Future<void> main() async {
     email: GmailProvider(webClientId: googleWebClientId),
     checkDuplicates: backgroundDuplicateChecker(imaging.duplicates),
     render: backgroundRenderer(imaging),
+    share: shareWithPhone,
+    exportFolder: appExportFolder,
     imaging: imaging,
   );
 

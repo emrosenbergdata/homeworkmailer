@@ -6,10 +6,12 @@ import 'package:homeworkmailer/app.dart';
 import 'package:homeworkmailer/data/app_database.dart';
 import 'package:homeworkmailer/data/image_store.dart';
 import 'package:homeworkmailer/data/models.dart';
+import 'package:homeworkmailer/data/repositories.dart';
 import 'package:homeworkmailer/email/email_provider.dart';
 import 'package:homeworkmailer/services/services.dart';
 import 'package:homeworkmailer/services/speech.dart';
 import 'package:homeworkmailer/state/app_state.dart';
+import 'package:homeworkmailer/ui/export_screen.dart';
 import 'package:homeworkmailer/ui/settings/email_account_screen.dart';
 import 'package:homeworkmailer/ui/settings/voice_screen.dart';
 import 'package:provider/provider.dart';
@@ -322,6 +324,71 @@ void main() {
     final again = AppState(database);
     await tester.runAsync(again.load);
     expect(again.speechVoice, isNull);
+  });
+
+  testWidgets('the assignment list is exported as a spreadsheet', (
+    tester,
+  ) async {
+    await openState(tester);
+    final shared = <String>[];
+    final texts = <String>[];
+    late Directory folder;
+    await tester.runAsync(() async {
+      folder = await Directory.systemTemp.createTemp('hm_export');
+      final classId = await ClassRepository(
+        database.db,
+      ).save(const SchoolClass(subjectName: 'Math', teacherEmail: 't@s.org'));
+      final id = await state.submissions.create(
+        classId: classId,
+        className: 'Math',
+        assignmentName: 'Worksheet 3',
+        expectedPages: 1,
+      );
+      await state.submissions.markSent(id, providerMessageId: 'abc');
+    });
+    addTearDown(() => folder.delete(recursive: true));
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<Services>.value(
+            value: Services(
+              images: ImageStore(Directory.systemTemp),
+              speaker: speaker,
+              analyze: (_, _) => throw UnimplementedError(),
+              email: email,
+              exportFolder: () async => folder,
+              share: (paths, {required subject, required text}) async {
+                shared.addAll(paths);
+                texts.add(text);
+              },
+            ),
+          ),
+          ChangeNotifierProvider<AppState>.value(value: state),
+        ],
+        child: const MaterialApp(home: ExportScreen()),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('There are no photos on this phone yet.'), findsOneWidget);
+
+    await tester.tap(find.text('Spreadsheet (CSV)'));
+    // Writing the file is real work: let it run until the share happens.
+    for (var i = 0; i < 50 && shared.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pump();
+
+    expect(shared, hasLength(1));
+    expect(shared.single, endsWith('.csv'));
+    expect(texts.single, contains('not proof'));
+    final csv = await tester.runAsync(() => File(shared.single).readAsString());
+    expect(csv, contains('Math,Worksheet 3'));
+    expect(csv, contains('Sent (accepted by Gmail),abc'));
   });
 
   test('page numbers are not read as dates', () {

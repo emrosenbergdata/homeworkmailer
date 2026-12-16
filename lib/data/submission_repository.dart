@@ -69,6 +69,15 @@ class SubmissionRepository {
     return rows.map(Submission.fromRow).toList();
   }
 
+  /// Every assignment, sent or not, newest first (for exports).
+  Future<List<Submission>> listAll() async {
+    final rows = await _db.rawQuery(
+      '$_selectWithCount '
+      'ORDER BY COALESCE(s.sent_at, s.updated_at, s.created_at) DESC',
+    );
+    return rows.map(Submission.fromRow).toList();
+  }
+
   // Sending. Status changes are single UPDATEs guarded by the current
   // status, so two taps (or two screens) can never both start a send.
 

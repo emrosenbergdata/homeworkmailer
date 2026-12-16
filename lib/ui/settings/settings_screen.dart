@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/app_state.dart';
+import '../export_screen.dart';
 import 'classes_screen.dart';
 import 'global_cc_screen.dart';
 import 'info_screens.dart';
@@ -69,11 +70,11 @@ class SettingsScreen extends StatelessWidget {
               ),
               onTap: () => _open(context, const VoiceScreen()),
             ),
-            const ListTile(
-              enabled: false,
-              leading: Icon(Icons.history),
-              title: Text('Submission History'),
-              subtitle: Text('Coming soon'),
+            ListTile(
+              leading: const Icon(Icons.ios_share),
+              title: const Text('Export'),
+              subtitle: const Text('Assignment list (CSV or PDF) and photos'),
+              onTap: () => _open(context, const ExportScreen()),
             ),
             ListTile(
               leading: const Icon(Icons.help_outline),

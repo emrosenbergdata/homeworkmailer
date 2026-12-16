@@ -8,6 +8,7 @@ import '../email/submission_sender.dart';
 import '../services/services.dart';
 import '../state/app_state.dart';
 import 'assignment/send_messages.dart';
+import 'export_screen.dart';
 import 'theme.dart';
 import 'widgets/announce.dart';
 import 'widgets/dialogs.dart';
@@ -48,7 +49,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sent Assignments')),
+      appBar: AppBar(
+        title: const Text('Sent Assignments'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const ExportScreen()),
+            ),
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Export'),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: FutureBuilder<List<Submission>>(
           future: _sent,
@@ -111,6 +124,13 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
   Submission? _submission;
   List<SendRecord> _log = const [];
   bool _sending = false;
+  bool _exporting = false;
+
+  Future<void> _exportPhotos() async {
+    setState(() => _exporting = true);
+    await sharePhotos(context, [_submission!]);
+    if (mounted) setState(() => _exporting = false);
+  }
 
   @override
   void initState() {
@@ -278,6 +298,20 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
                   const SizedBox(height: 4),
                   Text(
                     'Use this if the teacher says they didn’t get it.',
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: kGap),
+                  OutlinedButton.icon(
+                    onPressed: _exporting || _sending ? null : _exportPhotos,
+                    icon: const Icon(Icons.folder_zip_outlined),
+                    label: Text(
+                      _exporting ? 'Exporting…' : 'Export photos (ZIP)',
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Save a copy of this assignment’s photos, for example to '
+                    'Google Drive.',
                     style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: kGap),
