@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/submission_models.dart';
+import '../../domain/duplicates.dart';
 import '../../state/assignment_session.dart';
 import '../widgets/announce.dart';
 import '../widgets/dialogs.dart';
@@ -31,6 +32,9 @@ class _CaptureScreenState extends State<CaptureScreen>
   CameraController? _camera;
   String? _cameraError;
   bool _taking = false;
+
+  /// The new photo may repeat an earlier page; answered with two buttons.
+  RepeatWarning? _repeat;
   List<String> _warnings = const [];
 
   @override
@@ -130,7 +134,9 @@ class _CaptureScreenState extends State<CaptureScreen>
       _showWarnings(result);
       if (widget.replacing != null) {
         Navigator.pop(context);
-      } else if (_warnings.isEmpty && session.pages.length == expected) {
+      } else if (_warnings.isEmpty &&
+          _repeat == null &&
+          session.pages.length == expected) {
         final done =
             'All $expected ${expected == 1 ? 'page' : 'pages'} photographed.';
         announce(context, done);
@@ -150,13 +156,49 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   void _showWarnings(CaptureResult result) {
     final page = result.page;
+    final own = result.newRepeats.where((w) => w.pageId == page.id);
+    final repeat = own.isEmpty ? null : own.first;
     final warnings = [
-      for (final d in result.newDuplicates) d.message,
+      // A retake can make a later page look like a repeat of this one.
+      for (final w in result.newRepeats)
+        if (w != repeat) w.message,
       for (final issue in page.issues)
         if (issue.isFail) issue.message(page.pageNumber),
     ];
-    setState(() => _warnings = warnings);
-    if (warnings.isNotEmpty) announce(context, warnings.first);
+    setState(() {
+      _repeat = repeat;
+      _warnings = warnings;
+    });
+    final first = repeat?.message ?? warnings.firstOrNull;
+    if (first != null) announce(context, first);
+  }
+
+  /// "Take page N again": removes the photo that looks like a repeat.
+  Future<void> _takeRepeatAgain(RepeatWarning repeat) async {
+    final session = context.read<AssignmentSession>();
+    final page = session.pages.where((p) => p.id == repeat.pageId).firstOrNull;
+    if (page != null) await session.deletePage(page);
+    if (mounted) {
+      setState(() {
+        _repeat = null;
+        _warnings = const [];
+      });
+    }
+  }
+
+  /// "Keep page N – not a repeat".
+  Future<void> _keepRepeat(RepeatWarning repeat) async {
+    final session = context.read<AssignmentSession>();
+    await session.keepPage(repeat);
+    if (!mounted) return;
+    setState(() => _repeat = null);
+    final expected = session.expectedPages;
+    if (_warnings.isEmpty && session.pages.length == expected) {
+      final done =
+          'All $expected ${expected == 1 ? 'page' : 'pages'} photographed.';
+      announce(context, done);
+      _goToReview();
+    }
   }
 
   Future<void> _undoLast() async {
@@ -171,7 +213,12 @@ class _CaptureScreenState extends State<CaptureScreen>
     );
     if (!ok) return;
     await session.deletePage(last);
-    if (mounted) setState(() => _warnings = const []);
+    if (mounted) {
+      setState(() {
+        _repeat = null;
+        _warnings = const [];
+      });
+    }
   }
 
   void _goToReview() {
@@ -224,6 +271,45 @@ class _CaptureScreenState extends State<CaptureScreen>
                 style: textTheme.titleMedium,
               ),
             ),
+            if (_repeat case final repeat?)
+              Container(
+                color: colors.errorContainer,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber,
+                          color: colors.onErrorContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            repeat.message,
+                            style: TextStyle(color: colors.onErrorContainer),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: busy ? null : () => _takeRepeatAgain(repeat),
+                      icon: const Icon(Icons.replay),
+                      label: Text('Take page ${repeat.pageNumber} again'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () => _keepRepeat(repeat),
+                      icon: const Icon(Icons.done),
+                      label: Text(
+                        'Keep page ${repeat.pageNumber} – not a repeat',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             for (final warning in _warnings)
               Container(
                 color: colors.errorContainer,

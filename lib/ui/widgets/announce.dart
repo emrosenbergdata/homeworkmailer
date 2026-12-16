@@ -9,5 +9,9 @@ import '../../state/app_state.dart';
 void announce(BuildContext context, String text) {
   final state = context.read<AppState>();
   if (!state.voiceEnabled) return;
-  context.read<Services>().speaker.speak(text, rate: state.speechRate);
+  context.read<Services>().speaker.speak(
+    text,
+    rate: state.speechRate,
+    voice: state.speechVoice,
+  );
 }

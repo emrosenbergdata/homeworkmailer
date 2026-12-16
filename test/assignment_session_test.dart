@@ -266,18 +266,53 @@ void main() {
     await session.addCapture(await photo('B'));
     final result = await session.addCapture(await photo('A'));
 
-    expect(result.newDuplicates, hasLength(1));
+    expect(result.newRepeats, hasLength(1));
     expect(
-      result.newDuplicates.single.message,
-      'Pages 1 and 3 may be duplicates.',
+      result.newRepeats.single.message,
+      'Page 3 may be a repeat of page 1.',
+    );
+    expect(
+      result.newRepeats.single.messageForEarlierPage,
+      'Page 3 may be a repeat of this page.',
     );
 
-    await session.keepBoth(result.newDuplicates.single);
-    expect(session.unresolvedDuplicates, isEmpty);
+    await session.keepPage(result.newRepeats.single);
+    expect(session.repeats, isEmpty);
 
-    // Confirmation survives reopening the assignment.
+    // The answer survives reopening the assignment.
     final reopened = await openSession();
-    expect(reopened.unresolvedDuplicates, isEmpty);
+    expect(reopened.repeats, isEmpty);
+  });
+
+  test(
+    'pages already kept stay settled when a later page matches them',
+    () async {
+      final session = await openSession();
+      await session.addCapture(await photo('A'));
+      final second = await session.addCapture(await photo('A'));
+      await session.keepPage(second.newRepeats.single);
+
+      final third = await session.addCapture(await photo('A'));
+      // One warning, about page 3 only; pages 1 and 2 aren't reopened.
+      expect(session.repeats, hasLength(1));
+      expect(
+        third.newRepeats.single.message,
+        'Page 3 may be a repeat of page 1 or page 2.',
+      );
+
+      // One answer settles page 3 against both.
+      await session.keepPage(third.newRepeats.single);
+      expect(session.repeats, isEmpty);
+    },
+  );
+
+  test('taking the page again removes the warning', () async {
+    final session = await openSession();
+    await session.addCapture(await photo('A'));
+    await session.addCapture(await photo('A'));
+    await session.deletePage(session.pages.last);
+    await session.addCapture(await photo('B'));
+    expect(session.repeats, isEmpty);
   });
 
   test('retaking a duplicate resolves it and deletes the old photo', () async {
@@ -290,7 +325,7 @@ void main() {
       session.pages[1],
       await photo('C'),
     );
-    expect(result.newDuplicates, isEmpty);
+    expect(result.newRepeats, isEmpty);
     expect(result.page.pageNumber, 2);
     expect(File(oldPath).existsSync(), isFalse);
   });

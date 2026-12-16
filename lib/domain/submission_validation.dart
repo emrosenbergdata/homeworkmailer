@@ -34,7 +34,7 @@ class ValidationResult {
 ValidationResult validateSubmission({
   required int expectedPages,
   required int capturedPages,
-  required List<String> unresolvedDuplicateMessages,
+  required List<String> repeatMessages,
   required List<String> failedQualityMessages,
   required String assignmentName,
   required String? studentName,
@@ -49,9 +49,9 @@ ValidationResult validateSubmission({
     pageCountProblem: pageCount,
     problems: [
       if (capturedPages == 0) 'Photograph at least one page.' else ?pageCount,
-      for (final message in unresolvedDuplicateMessages)
-        '$message Retake one of them, or tap “Keep both” if they really are '
-            'different pages.',
+      for (final message in repeatMessages)
+        '$message Take it again, or tap “Keep page” if it really is a '
+            'different page.',
       ...failedQualityMessages,
       if (assignmentName.trim().isEmpty) 'Enter the assignment name.',
       if (studentName == null || studentName.trim().isEmpty)
@@ -59,8 +59,7 @@ ValidationResult validateSubmission({
       if (!hasValidTeacherEmail)
         'This class needs a teacher email address. Add it in Settings.',
       if (!emailAccountConnected)
-        'Connect the student’s Gmail account in Settings (coming in the '
-            'next version).',
+        'Connect the student’s Gmail account in Settings.',
     ],
   );
 }

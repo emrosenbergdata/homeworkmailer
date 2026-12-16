@@ -13,7 +13,7 @@ ValidationResult check({
 }) => validateSubmission(
   expectedPages: expected,
   capturedPages: captured,
-  unresolvedDuplicateMessages: duplicates,
+  repeatMessages: duplicates,
   failedQualityMessages: failed,
   assignmentName: name,
   studentName: student,
@@ -58,7 +58,7 @@ void main() {
 
   test('each other condition blocks submission', () {
     expect(
-      check(duplicates: ['Pages 1 and 2 may be duplicates.']).canSubmit,
+      check(duplicates: ['Page 2 may be a repeat of page 1.']).canSubmit,
       isFalse,
     );
     expect(check(failed: ['Page 2 is too dark.']).canSubmit, isFalse);

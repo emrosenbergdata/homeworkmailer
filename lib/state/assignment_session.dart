@@ -9,12 +9,12 @@ import '../services/services.dart';
 
 /// Result of adding or retaking a photo, used to warn the student right away.
 class CaptureResult {
-  const CaptureResult({required this.page, required this.newDuplicates});
+  const CaptureResult({required this.page, required this.newRepeats});
 
   final SubmissionPage page;
 
-  /// Duplicate pairs involving the new photo.
-  final List<DuplicatePair> newDuplicates;
+  /// Repeat warnings involving the new photo.
+  final List<RepeatWarning> newRepeats;
 }
 
 /// One assignment being photographed and reviewed. Every change is saved
@@ -85,6 +85,9 @@ class AssignmentSession extends ChangeNotifier {
   List<DuplicatePair> get unresolvedDuplicates => duplicatePairs
       .where((d) => !_submission.confirmedDuplicates.contains(d.key))
       .toList();
+
+  /// One warning per page that may repeat earlier pages.
+  List<RepeatWarning> get repeats => repeatWarnings(unresolvedDuplicates);
 
   /// Adds a new photo at the end.
   Future<CaptureResult> addCapture(String tempPath) =>
@@ -195,11 +198,12 @@ class AssignmentSession extends ChangeNotifier {
     await _reload();
   }
 
-  /// The student says these two pages are intentionally alike.
-  Future<void> keepBoth(DuplicatePair pair) async {
+  /// The student says the warned page is a different page, not a repeat
+  /// of any of the pages it was flagged with.
+  Future<void> keepPage(RepeatWarning warning) async {
     await _repo.setConfirmedDuplicates(_submission.id, {
       ..._submission.confirmedDuplicates,
-      pair.key,
+      ...warning.pairKeys,
     });
     await _reload();
   }
@@ -236,9 +240,7 @@ class AssignmentSession extends ChangeNotifier {
     final page = _pages.firstWhere((p) => p.id == pageId);
     return CaptureResult(
       page: page,
-      newDuplicates: unresolvedDuplicates
-          .where((d) => d.firstPageId == pageId || d.secondPageId == pageId)
-          .toList(),
+      newRepeats: repeats.where((w) => w.involves(pageId)).toList(),
     );
   }
 

@@ -138,8 +138,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
     );
     if (countProblem != null) {
       announce(context, spokenPageCountMessage);
-    } else if (session.unresolvedDuplicates.isNotEmpty) {
-      announce(context, session.unresolvedDuplicates.first.message);
+    } else if (session.repeats.isNotEmpty) {
+      announce(context, session.repeats.first.message);
     }
   }
 
@@ -179,7 +179,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final session = context.watch<AssignmentSession>();
     final submission = session.submission;
     final pages = session.pages;
-    final duplicates = session.unresolvedDuplicates;
+    final repeats = session.repeats;
     final schoolClass = state.classById(submission.classId);
     final recipients = state.recipientsFor(submission);
     final colors = Theme.of(context).colorScheme;
@@ -188,7 +188,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final validation = validateSubmission(
       expectedPages: submission.expectedPages,
       capturedPages: pages.length,
-      unresolvedDuplicateMessages: [for (final d in duplicates) d.message],
+      repeatMessages: [for (final w in repeats) w.message],
       failedQualityMessages: [
         for (final page in pages)
           for (final issue in page.issues)
@@ -343,9 +343,10 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 page: pages[i],
                 index: i,
                 pageCount: pages.length,
-                duplicates: [
-                  for (final d in duplicates)
-                    if (d.firstIndex == i || d.secondIndex == i) d,
+                repeat: repeats.where((w) => w.pageIndex == i).firstOrNull,
+                repeatedBy: [
+                  for (final w in repeats)
+                    if (w.earlierIndexes.contains(i)) w,
                 ],
                 onRetake: () => _openCamera(replacing: pages[i]),
                 onDelete: () => _delete(pages[i]),
@@ -419,7 +420,8 @@ class _PageCard extends StatelessWidget {
     required this.page,
     required this.index,
     required this.pageCount,
-    required this.duplicates,
+    required this.repeat,
+    required this.repeatedBy,
     required this.onRetake,
     required this.onDelete,
   });
@@ -427,7 +429,12 @@ class _PageCard extends StatelessWidget {
   final SubmissionPage page;
   final int index;
   final int pageCount;
-  final List<DuplicatePair> duplicates;
+
+  /// This page may repeat earlier pages.
+  final RepeatWarning? repeat;
+
+  /// Later pages that may repeat this one.
+  final List<RepeatWarning> repeatedBy;
   final VoidCallback onRetake;
   final VoidCallback onDelete;
 
@@ -491,12 +498,20 @@ class _PageCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                  for (final d in duplicates)
+                  if (repeat case final w?)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        d.message,
+                        w.message,
                         style: TextStyle(color: colors.error),
+                      ),
+                    ),
+                  for (final w in repeatedBy)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        w.messageForEarlierPage,
+                        style: TextStyle(color: colors.tertiary),
                       ),
                     ),
                   const SizedBox(height: 4),
@@ -506,8 +521,20 @@ class _PageCard extends StatelessWidget {
                       TextButton.icon(
                         onPressed: onRetake,
                         icon: const Icon(Icons.replay),
-                        label: const Text('Retake'),
+                        label: Text(
+                          repeat == null
+                              ? 'Retake'
+                              : 'Take page ${page.pageNumber} again',
+                        ),
                       ),
+                      if (repeat case final w?)
+                        TextButton.icon(
+                          onPressed: () => session.keepPage(w),
+                          icon: const Icon(Icons.done),
+                          label: Text(
+                            'Keep page ${page.pageNumber} – not a repeat',
+                          ),
+                        ),
                       if (page.hasWarnings &&
                           !page.hasFailedQuality &&
                           showWarnings)
@@ -516,16 +543,6 @@ class _PageCard extends StatelessWidget {
                           icon: const Icon(Icons.check),
                           label: const Text('Looks fine'),
                         ),
-                      for (final d in duplicates)
-                        if (d.secondIndex == index)
-                          TextButton.icon(
-                            onPressed: () => session.keepBoth(d),
-                            icon: const Icon(Icons.done_all),
-                            label: Text(
-                              'Keep both (${d.firstIndex + 1} '
-                              '& ${d.secondIndex + 1})',
-                            ),
-                          ),
                       _PageEditMenu(page: page),
                       IconButton(
                         tooltip: 'Move page up',

@@ -8,6 +8,7 @@ import '../data/submission_repository.dart';
 import '../domain/email_address.dart';
 import '../domain/recipients.dart';
 import '../email/email_provider.dart';
+import '../services/speech.dart';
 
 /// Something that must be fixed before an assignment can be sent.
 enum SetupIssue {
@@ -34,6 +35,7 @@ class AppState extends ChangeNotifier {
   static const _setupCompletedKey = 'setup_completed';
   static const _voiceEnabledKey = 'voice_enabled';
   static const _speechRateKey = 'speech_rate';
+  static const _speechVoiceKey = 'speech_voice';
 
   final ProfileRepository _profiles;
   final ClassRepository _classes;
@@ -50,11 +52,15 @@ class AppState extends ChangeNotifier {
   EmailAccount? _emailAccount;
   bool _voiceEnabled = true;
   double _speechRate = 0.5;
+  SpeechVoice? _speechVoice;
 
   /// Assignments started but not sent yet, newest first.
   List<Submission> get unsentSubmissions => _unsent;
   bool get voiceEnabled => _voiceEnabled;
   double get speechRate => _speechRate;
+
+  /// Null means the phone's default voice.
+  SpeechVoice? get speechVoice => _speechVoice;
 
   SchoolClass? classById(int? id) {
     for (final c in _classList) {
@@ -118,6 +124,10 @@ class AppState extends ChangeNotifier {
     _voiceEnabled = await _settings.get(_voiceEnabledKey) != 'false';
     _speechRate =
         double.tryParse(await _settings.get(_speechRateKey) ?? '') ?? 0.5;
+    final savedVoice = await _settings.get(_speechVoiceKey);
+    _speechVoice = savedVoice == null
+        ? SpeechVoice.preferred
+        : SpeechVoice.parse(savedVoice);
     await submissions.recoverInterruptedSends();
     _unsent = await submissions.listUnsent();
     notifyListeners();
@@ -139,6 +149,15 @@ class AppState extends ChangeNotifier {
   Future<void> setSpeechRate(double rate) async {
     await _settings.set(_speechRateKey, '$rate');
     _speechRate = rate;
+    notifyListeners();
+  }
+
+  /// [voice] null goes back to the phone's default voice.
+  Future<void> setSpeechVoice(SpeechVoice? voice) async {
+    // "phone" (not empty) records that the student chose the phone's voice,
+    // so the app's preferred voice doesn't come back.
+    await _settings.set(_speechVoiceKey, voice?.saved ?? 'phone');
+    _speechVoice = voice;
     notifyListeners();
   }
 

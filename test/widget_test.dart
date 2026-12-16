@@ -11,6 +11,7 @@ import 'package:homeworkmailer/services/services.dart';
 import 'package:homeworkmailer/services/speech.dart';
 import 'package:homeworkmailer/state/app_state.dart';
 import 'package:homeworkmailer/ui/settings/email_account_screen.dart';
+import 'package:homeworkmailer/ui/settings/voice_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -274,5 +275,60 @@ void main() {
       expect(state.emailAccount, isNull);
       expect(find.text('Not connected'), findsOneWidget);
     });
+  });
+
+  testWidgets('a chosen voice is played, saved and kept', (tester) async {
+    await openState(tester);
+    const us = SpeechVoice(name: 'en-us-x-one', locale: 'en-US');
+    const uk = SpeechVoice(name: 'en-gb-x-two', locale: 'en-GB');
+    final voiceSpeaker = RecordingSpeaker(available: const [us, uk]);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<Services>.value(
+            value: Services(
+              images: ImageStore(Directory.systemTemp),
+              speaker: voiceSpeaker,
+              analyze: (_, _) => throw UnimplementedError(),
+              email: email,
+            ),
+          ),
+          ChangeNotifierProvider<AppState>.value(value: state),
+        ],
+        child: const MaterialApp(home: VoiceScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Phone’s default voice'), findsOneWidget);
+    // Until the student chooses, the app's preferred voice is used.
+    expect(state.speechVoice, SpeechVoice.preferred);
+
+    await tester.tap(find.text('English (UK) – voice 1'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(voiceSpeaker.voicesUsed.last, uk);
+    expect(state.speechVoice, uk);
+
+    // Still chosen after the app restarts.
+    final reloaded = AppState(database);
+    await tester.runAsync(reloaded.load);
+    expect(reloaded.speechVoice, uk);
+
+    // Choosing the phone's voice sticks too; the preferred voice stays away.
+    await tester.tap(find.text('Phone’s default voice'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(state.speechVoice, isNull);
+    final again = AppState(database);
+    await tester.runAsync(again.load);
+    expect(again.speechVoice, isNull);
+  });
+
+  test('page numbers are not read as dates', () {
+    expect(
+      speakable('Page 3 may be a repeat of page 1. Page 4 May be too.'),
+      'Page 3 might be a repeat of page 1. Page 4 might be too.',
+    );
+    expect(speakable('You may retake it.'), 'You may retake it.');
   });
 }
