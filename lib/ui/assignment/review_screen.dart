@@ -12,6 +12,7 @@ import '../../state/app_state.dart';
 import '../../state/assignment_session.dart';
 import '../theme.dart';
 import '../widgets/announce.dart';
+import '../widgets/class_picker.dart';
 import '../widgets/dialogs.dart';
 import '../../email/submission_sender.dart';
 import '../../services/services.dart';
@@ -30,6 +31,79 @@ class ReviewScreen extends StatefulWidget {
 
 class _ReviewScreenState extends State<ReviewScreen> {
   bool _sending = false;
+
+  /// Class and name can change until a send starts. Not when it might
+  /// already have been sent ("not sure it was sent").
+  bool _canEditDetails(Submission s) =>
+      !_sending &&
+      const {
+        SubmissionStatus.draft,
+        SubmissionStatus.ready,
+        SubmissionStatus.failed,
+      }.contains(s.status);
+
+  Future<void> _changeClass() async {
+    final session = context.read<AssignmentSession>();
+    final picked = await pickClass(
+      context,
+      title: 'Which class is it for?',
+      currentClassId: session.submission.classId,
+    );
+    if (picked == null || picked.id == session.submission.classId) return;
+    await session.changeClass(
+      classId: picked.id!,
+      className: picked.subjectName,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Moved to ${picked.subjectName}. Check who it goes to below.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _rename() async {
+    final session = context.read<AssignmentSession>();
+    final name = await _askName(session.submission.assignmentName);
+    if (name != null && name != session.submission.assignmentName) {
+      await session.rename(name);
+    }
+  }
+
+  Future<String?> _askName(String current) async {
+    final controller = TextEditingController(text: current);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        void save() {
+          final name = controller.text.trim();
+          if (name.isNotEmpty) Navigator.pop(dialogContext, name);
+        }
+
+        return AlertDialog(
+          title: const Text('Rename assignment'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Assignment name'),
+            onSubmitted: (_) => save(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: save, child: const Text('Save')),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    return result;
+  }
 
   Future<void> _submit({bool afterUncertainResult = false}) async {
     if (_sending) return;
@@ -221,10 +295,18 @@ class _ReviewScreenState extends State<ReviewScreen> {
         child: ListView(
           padding: const EdgeInsets.all(kGap),
           children: [
-            Text(
-              '${submission.className} – ${submission.assignmentName}',
-              style: textTheme.headlineSmall,
+            _DetailRow(
+              label: 'Class',
+              value: submission.className,
+              onTap: _canEditDetails(submission) ? _changeClass : null,
             ),
+            const Divider(height: 1),
+            _DetailRow(
+              label: 'Assignment',
+              value: submission.assignmentName,
+              onTap: _canEditDetails(submission) ? _rename : null,
+            ),
+            const Divider(height: 1),
             const SizedBox(height: 8),
             Card(
               color: countMatches
@@ -336,7 +418,10 @@ class _ReviewScreenState extends State<ReviewScreen> {
             ),
             const SizedBox(height: kGap),
             Text('Pages', style: textTheme.titleMedium),
-            Text('Tap a photo to see it bigger.', style: textTheme.bodySmall),
+            Text(
+              'Tap a photo to see it bigger, crop it or turn it.',
+              style: textTheme.bodySmall,
+            ),
             const SizedBox(height: 8),
             for (var i = 0; i < pages.length; i++)
               _PageCard(
@@ -456,11 +541,9 @@ class _PageCard extends StatelessWidget {
             GestureDetector(
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute<void>(
-                  builder: (_) => _PhotoViewer(
-                    path: path,
-                    title: 'Page ${page.pageNumber}',
-                  ),
+                assignmentRoute(
+                  context.read<AssignmentSession>(),
+                  _PhotoViewer(pageId: page.id),
                 ),
               ),
               child: ClipRRect(
@@ -579,50 +662,59 @@ class _PageCard extends StatelessWidget {
 enum _PageEdit { crop, rotate, useOriginal, useProcessed }
 
 /// Crop, turn, or switch between the cleaned-up page and the photo as taken.
+/// Crops, turns or switches [page]'s image, from the card's menu or the
+/// enlarged photo. New problems are spoken; they also show on the card.
+Future<void> _editPage(
+  BuildContext context,
+  SubmissionPage page,
+  _PageEdit edit,
+) async {
+  final session = context.read<AssignmentSession>();
+  final messenger = ScaffoldMessenger.of(context);
+  final say = announcer(context);
+  // Problems that appeared with the change are spoken; they also show on
+  // the page's card. Warnings that went away are just gone.
+  void sayNew(List<QualityIssue> added) {
+    if (added.isNotEmpty) say(added.first.message(page.pageNumber));
+  }
+
+  try {
+    switch (edit) {
+      case _PageEdit.crop:
+        final corners = await Navigator.push<PageCorners>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CropScreen(
+              imagePath: session.originalImagePath(page),
+              pageNumber: page.pageNumber,
+              initial: page.corners,
+            ),
+          ),
+        );
+        if (corners != null) sayNew(await session.crop(page, corners));
+      case _PageEdit.rotate:
+        await session.rotate(page);
+      case _PageEdit.useOriginal:
+        sayNew(await session.setUseOriginal(page, true));
+      case _PageEdit.useProcessed:
+        sayNew(await session.setUseOriginal(page, false));
+    }
+  } on Object {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('That didn’t work. The page wasn’t changed.'),
+      ),
+    );
+  }
+}
+
 class _PageEditMenu extends StatelessWidget {
   const _PageEditMenu({required this.page});
 
   final SubmissionPage page;
 
-  Future<void> _choose(BuildContext context, _PageEdit edit) async {
-    final session = context.read<AssignmentSession>();
-    final messenger = ScaffoldMessenger.of(context);
-    final say = announcer(context);
-    // Problems that appeared with the change are spoken; they also show on
-    // the page's card. Warnings that went away are just gone.
-    void sayNew(List<QualityIssue> added) {
-      if (added.isNotEmpty) say(added.first.message(page.pageNumber));
-    }
-
-    try {
-      switch (edit) {
-        case _PageEdit.crop:
-          final corners = await Navigator.push<PageCorners>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CropScreen(
-                imagePath: session.originalImagePath(page),
-                pageNumber: page.pageNumber,
-                initial: page.corners,
-              ),
-            ),
-          );
-          if (corners != null) sayNew(await session.crop(page, corners));
-        case _PageEdit.rotate:
-          await session.rotate(page);
-        case _PageEdit.useOriginal:
-          sayNew(await session.setUseOriginal(page, true));
-        case _PageEdit.useProcessed:
-          sayNew(await session.setUseOriginal(page, false));
-      }
-    } on Object {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('That didn’t work. The page wasn’t changed.'),
-        ),
-      );
-    }
-  }
+  Future<void> _choose(BuildContext context, _PageEdit edit) =>
+      _editPage(context, page, edit);
 
   @override
   Widget build(BuildContext context) {
@@ -663,24 +755,78 @@ class _PageEditMenu extends StatelessWidget {
   }
 }
 
+/// One page, big, with the same edits as the card's menu along the bottom.
 class _PhotoViewer extends StatelessWidget {
-  const _PhotoViewer({required this.path, required this.title});
+  const _PhotoViewer({required this.pageId});
 
-  final String path;
-  final String title;
+  final int pageId;
 
   @override
   Widget build(BuildContext context) {
+    final session = context.watch<AssignmentSession>();
+    final page = session.pages.where((p) => p.id == pageId).firstOrNull;
+    if (page == null) {
+      // Deleted or retaken meanwhile.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) Navigator.maybePop(context);
+      });
+      return const Scaffold(backgroundColor: Colors.black);
+    }
+    final busy = session.isProcessing;
+    Widget action(IconData icon, String label, _PageEdit edit) => TextButton(
+      style: TextButton.styleFrom(foregroundColor: Colors.white),
+      onPressed: busy ? null : () => _editPage(context, page, edit),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [Icon(icon), const SizedBox(height: 4), Text(label)],
+      ),
+    );
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: Text(title),
+        title: Text('Page ${page.pageNumber}'),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
       ),
-      body: InteractiveViewer(
-        maxScale: 5,
-        child: Center(child: Image.file(File(path), cacheWidth: 2000)),
+      body: Stack(
+        children: [
+          InteractiveViewer(
+            maxScale: 5,
+            child: Center(
+              child: Image.file(
+                File(session.imagePath(page)),
+                key: ValueKey(session.imagePath(page)),
+                cacheWidth: 2000,
+              ),
+            ),
+          ),
+          if (busy) const Center(child: CircularProgressIndicator()),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              action(Icons.crop, 'Crop', _PageEdit.crop),
+              action(Icons.rotate_right, 'Turn right', _PageEdit.rotate),
+              if (page.processedPath != null)
+                page.useOriginal
+                    ? action(
+                        Icons.auto_fix_high,
+                        'Use cropped',
+                        _PageEdit.useProcessed,
+                      )
+                    : action(
+                        Icons.photo,
+                        'Use as taken',
+                        _PageEdit.useOriginal,
+                      ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -731,6 +877,34 @@ class _StatusCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A "Class" or "Assignment" row at the top of the Review screen, like a
+/// row in the phone's settings. Shows an arrow when it can be changed.
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value, this.onTap});
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      title: Text(
+        label,
+        style: textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      subtitle: Text(value, style: textTheme.titleLarge),
+      trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+      onTap: onTap,
     );
   }
 }

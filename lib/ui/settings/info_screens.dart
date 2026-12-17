@@ -74,7 +74,9 @@ const _sections = [
           'at the edge, or looks like a page you already took, it tells you '
           'out loud and on the screen.',
       'On the Review screen, look at your pages. You can retake a page, '
-          'crop it, turn it, or move it up or down.',
+          'crop it, turn it, or move it up or down. Picked the wrong class '
+          'or made a typo in the name? Tap the class and name at the top to fix '
+          'them.',
       'Tap “Submit Assignment”. Done!',
     ],
   ),
@@ -89,8 +91,8 @@ const _sections = [
   _Section(Icons.crop, 'Cropping', [
     'The app tries to find the page in your photo. It cuts away the '
         'table around it and straightens the page.',
-    'If it got it wrong, tap the three dots (⋮) next to the page on the '
-        'Review screen. '
+    'If it got it wrong, tap the page on the Review screen to see it '
+        'bigger, or tap the three dots (⋮) next to it. '
         'Choose “Crop” to move the corners yourself, “Turn right” to '
         'rotate it, or “Use photo as taken”. Your first photo is always '
         'kept, so you can change your mind.',
@@ -103,6 +105,10 @@ const _sections = [
         'you tap “Retry Sending”.',
     'Did your teacher lose it? Open “Sent Assignments”, tap the '
         'assignment, and tap “Send again”.',
+    'Sent it to the wrong class? Open “Sent Assignments”, tap the '
+        'assignment, and tap “Send to a different class”. Pick the right '
+        'class, check the Review screen, and tap “Submit Assignment”. You '
+        'don’t have to take the photos again.',
   ]),
   _Section(
     Icons.record_voice_over_outlined,

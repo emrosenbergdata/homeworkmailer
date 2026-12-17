@@ -8,6 +8,10 @@ import 'submission_models.dart';
 
 String _now() => DateTime.now().toUtc().toIso8601String();
 
+List<String> _stringListOf(Object? json) => json is String
+    ? (jsonDecode(json) as List).cast<String>()
+    : const <String>[];
+
 class SubmissionRepository {
   SubmissionRepository(this._db);
 
@@ -257,6 +261,87 @@ class SubmissionRepository {
     // check Gmail's Sent folder and resend again if needed.
     await _db.update('submissions', {'resending': 0});
   }
+
+  /// Moves an unsent assignment to another class (the student picked the
+  /// wrong one). Who it goes to follows the class, so nothing else changes.
+  Future<void> setClass(
+    int id, {
+    required int classId,
+    required String className,
+  }) => _update(id, {'class_id': classId, 'class_name': className});
+
+  /// Renames an unsent assignment.
+  Future<void> rename(int id, String assignmentName) {
+    final name = assignmentName.trim();
+    if (name.isEmpty) throw ArgumentError.value(assignmentName, 'name');
+    return _update(id, {'assignment_name': name});
+  }
+
+  /// Makes a new, unsent copy of assignment [fromId] for another class,
+  /// with the same name and pages, for sending to the right teacher after
+  /// it went to the wrong one. [pathFor] gives each page file's path in the
+  /// new assignment's folder; copying the files is up to the caller.
+  /// Returns the new assignment's id.
+  Future<int> copyToClass(
+    int fromId, {
+    required int classId,
+    required String className,
+    required String Function(String relativePath, int newId) pathFor,
+  }) => _db.transaction((txn) async {
+    final source = (await txn.query(
+      'submissions',
+      where: 'id = ?',
+      whereArgs: [fromId],
+    )).single;
+    final pages = await txn.query(
+      'submission_pages',
+      where: 'submission_id = ?',
+      whereArgs: [fromId],
+      orderBy: 'page_number, id',
+    );
+    final now = _now();
+    final newId = await txn.insert('submissions', {
+      'class_id': classId,
+      'class_name': className,
+      'assignment_name': source['assignment_name'],
+      'expected_pages': pages.length,
+      'status': SubmissionStatus.draft.name,
+      'extra_cc': jsonEncode(const <String>[]),
+      'removed_cc': jsonEncode(const <String>[]),
+      'created_at': now,
+      'updated_at': now,
+    });
+    final newIds = <int, int>{};
+    for (final row in pages) {
+      final copy = Map<String, Object?>.of(row)
+        ..remove('id')
+        ..['submission_id'] = newId
+        ..['original_path'] = pathFor(row['original_path']! as String, newId)
+        ..['created_at'] = now;
+      final processed = row['processed_path'];
+      if (processed is String) {
+        copy['processed_path'] = pathFor(processed, newId);
+      }
+      newIds[row['id']! as int] = await txn.insert('submission_pages', copy);
+    }
+    // Pages the student already said aren't repeats stay settled.
+    final confirmed = <String>[];
+    for (final key in _stringListOf(source['confirmed_duplicates'])) {
+      final ids = key.split('-').map(int.tryParse).toList();
+      if (ids.length != 2) continue;
+      final a = newIds[ids[0]];
+      final b = newIds[ids[1]];
+      if (a != null && b != null) confirmed.add(a < b ? '$a-$b' : '$b-$a');
+    }
+    confirmed.sort();
+    await txn.update(
+      'submissions',
+      {'confirmed_duplicates': jsonEncode(confirmed)},
+      where: 'id = ?',
+      whereArgs: [newId],
+    );
+    return newId;
+  });
 
   /// Changes how many pages the student says the assignment has.
   Future<void> setExpectedPages(int id, int expectedPages) {

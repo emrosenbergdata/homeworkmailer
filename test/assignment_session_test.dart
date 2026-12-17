@@ -7,7 +7,9 @@ import 'package:homeworkmailer/data/app_database.dart';
 import 'package:homeworkmailer/data/image_store.dart';
 import 'package:homeworkmailer/data/models.dart';
 import 'package:homeworkmailer/data/repositories.dart';
+import 'package:homeworkmailer/data/submission_models.dart';
 import 'package:homeworkmailer/data/submission_repository.dart';
+import 'package:homeworkmailer/domain/duplicates.dart';
 import 'package:homeworkmailer/imaging/page_analyzer.dart';
 import 'package:homeworkmailer/imaging/quality.dart';
 import 'package:homeworkmailer/services/services.dart';
@@ -473,5 +475,87 @@ void main() {
     final s = (await repo.get(submissionId))!;
     expect(s.classId, isNull);
     expect(s.className, 'Chemistry');
+  });
+
+  group('fixing the class or name', () {
+    late int otherClassId;
+    setUp(() async {
+      otherClassId = await ClassRepository(database.db).save(
+        const SchoolClass(subjectName: 'Biology', teacherEmail: 'b@s.org'),
+      );
+    });
+
+    test('an unsent assignment can move class and be renamed', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('A'));
+      await session.changeClass(classId: otherClassId, className: 'Biology');
+      await session.rename('  Lab 4 ');
+
+      expect(session.submission.classId, otherClassId);
+      expect(session.submission.className, 'Biology');
+      expect(session.submission.assignmentName, 'Lab 4');
+      expect(session.pages, hasLength(1));
+      final saved = (await repo.get(submissionId))!;
+      expect(saved.className, 'Biology');
+      expect(saved.assignmentName, 'Lab 4');
+      expect(() => session.rename('  '), throwsArgumentError);
+    });
+
+    test('a copy for another class gets its own pages and photos', () async {
+      final session = await openSession();
+      await session.addCapture(await photo('page one'));
+      await session.addCapture(await photo('B'));
+      final first = session.pages[0];
+      final second = session.pages[1];
+      await repo.setConfirmedDuplicates(submissionId, {
+        DuplicatePair.pairKey(first.id, second.id),
+      });
+
+      final newId = await repo.copyToClass(
+        submissionId,
+        classId: otherClassId,
+        className: 'Biology',
+        pathFor: images.pathInSubmission,
+      );
+      final pages = await repo.pages(newId);
+      await images.copyInto(newId, [
+        for (final page in pages) ...[
+          // The source files, by their old names.
+          p.join('$submissionId', p.basename(page.originalPath)),
+          if (page.processedPath != null)
+            p.join('$submissionId', p.basename(page.processedPath!)),
+        ],
+      ]);
+
+      final copy = (await repo.get(newId))!;
+      expect(copy.status, SubmissionStatus.draft);
+      expect(copy.classId, otherClassId);
+      expect(copy.className, 'Biology');
+      expect(copy.assignmentName, 'Lab 3');
+      expect(copy.expectedPages, 2);
+      expect(copy.extraCc, isEmpty);
+      expect(copy.removedCc, isEmpty);
+
+      expect(pages.map((p) => p.pageNumber), [1, 2]);
+      expect(pages.map((p) => p.id), isNot(contains(first.id)));
+      expect(copy.confirmedDuplicates, {
+        DuplicatePair.pairKey(pages[0].id, pages[1].id),
+      });
+      expect(pages[0].isProcessed, isTrue);
+      expect(pages[1].processedPath, isNull);
+      for (final page in pages) {
+        expect(page.originalPath, startsWith('$newId'));
+        expect(File(images.absolute(page.originalPath)).existsSync(), isTrue);
+      }
+      expect(
+        File(images.absolute(pages[0].processedPath!)).readAsStringSync(),
+        'cropped page one',
+      );
+
+      // The first assignment is untouched.
+      final original = (await repo.get(submissionId))!;
+      expect(original.className, 'Chemistry');
+      expect(File(session.imagePath(first)).existsSync(), isTrue);
+    });
   });
 }

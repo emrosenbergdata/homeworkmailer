@@ -40,6 +40,25 @@ class ImageStore {
     '_edit_${DateTime.now().microsecondsSinceEpoch}.jpg',
   );
 
+  /// Where [relativePath] goes when its assignment's pages are copied to
+  /// assignment [submissionId].
+  String pathInSubmission(String relativePath, int submissionId) =>
+      p.join('$submissionId', p.basename(relativePath));
+
+  /// Copies the files [relativePaths] into assignment [submissionId]'s
+  /// folder (see [pathInSubmission]). The originals are only read.
+  Future<void> copyInto(
+    int submissionId,
+    Iterable<String> relativePaths,
+  ) async {
+    final folder = Directory(absolute('$submissionId'));
+    await folder.create(recursive: true);
+    for (final path in relativePaths) {
+      await File(absolute(path))
+          .copy(absolute(pathInSubmission(path, submissionId)));
+    }
+  }
+
   /// Full path for a stored relative path. Rejects paths that would point
   /// outside the private folder.
   String absolute(String relativePath) {

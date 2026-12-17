@@ -245,6 +245,26 @@ class AssignmentSession extends ChangeNotifier {
     await _reload();
   }
 
+  /// Moves the assignment to another class (the wrong one was picked).
+  /// Who it's sent to follows the class.
+  Future<void> changeClass({
+    required int classId,
+    required String className,
+  }) async {
+    await _repo.setClass(
+      _submission.id,
+      classId: classId,
+      className: className,
+    );
+    await _reload();
+  }
+
+  /// Renames the assignment.
+  Future<void> rename(String assignmentName) async {
+    await _repo.rename(_submission.id, assignmentName);
+    await _reload();
+  }
+
   /// The student says the warned page is a different page, not a repeat
   /// of any of the pages it was flagged with.
   Future<void> keepPage(RepeatWarning warning) async {

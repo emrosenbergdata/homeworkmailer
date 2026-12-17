@@ -8,10 +8,12 @@ import '../email/email_provider.dart';
 import '../email/submission_sender.dart';
 import '../services/services.dart';
 import '../state/app_state.dart';
+import 'assignment/open_assignment.dart';
 import 'assignment/send_messages.dart';
 import 'export_screen.dart';
 import 'theme.dart';
 import 'widgets/announce.dart';
+import 'widgets/class_picker.dart';
 import 'widgets/dialogs.dart';
 
 const _receiptNote =
@@ -127,6 +129,75 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
   List<SendRecord> _log = const [];
   bool _sending = false;
   bool _exporting = false;
+
+  /// It went to the wrong class: makes an unsent copy with the same photos
+  /// for the right class and opens it for checking and sending.
+  Future<void> _sendToOtherClass() async {
+    final s = _submission!;
+    final state = context.read<AppState>();
+    final images = context.read<Services>().images;
+    final picked = await pickClass(
+      context,
+      title: 'Which class should it go to?',
+      currentClassId: s.classId,
+    );
+    if (picked == null || !mounted) return;
+    if (picked.id == s.classId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'That’s the class it was sent to. To send it there again, use '
+            '“Send again”.',
+          ),
+        ),
+      );
+      return;
+    }
+    final ok = await confirmAction(
+      context,
+      title: 'Send it to ${picked.subjectName}?',
+      message:
+          'A copy of “${s.assignmentName}” with the same photos will open. '
+          'Check it, then tap “Submit Assignment” to send it to '
+          '${picked.teacherEmail}.\n\nThe email that already went to '
+          '${s.toRecipients.join(', ')} can’t be taken back.',
+      confirmLabel: 'Make a copy',
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _sending = true);
+    final repo = state.submissions;
+    final pages = await repo.pages(s.id);
+    final newId = await repo.copyToClass(
+      s.id,
+      classId: picked.id!,
+      className: picked.subjectName,
+      pathFor: images.pathInSubmission,
+    );
+    try {
+      await images.copyInto(newId, {
+        for (final page in pages) ...[page.originalPath, ?page.processedPath],
+      });
+    } on Object {
+      // Leave nothing half-made behind; the sent assignment is untouched.
+      await repo.delete(newId);
+      await images.deleteSubmissionImages(newId);
+      if (mounted) {
+        setState(() => _sending = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('The copy couldn’t be made. Please try again.'),
+          ),
+        );
+      }
+      return;
+    }
+    await state.reloadSubmissions();
+    if (!mounted) return;
+    setState(() => _sending = false);
+    await openAssignment(context, newId);
+    await _load();
+  }
 
   Future<void> _deletePhotos() async {
     final state = context.read<AppState>();
@@ -333,6 +404,19 @@ class _SentAssignmentScreenState extends State<SentAssignmentScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'Use this if the teacher says they didn’t get it.',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: kGap),
+                    OutlinedButton.icon(
+                      onPressed: _sending || _exporting
+                          ? null
+                          : _sendToOtherClass,
+                      icon: const Icon(Icons.swap_horiz),
+                      label: const Text('Send to a different class'),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Use this if it went to the wrong class.',
                       style: textTheme.bodySmall,
                     ),
                     const SizedBox(height: kGap),
