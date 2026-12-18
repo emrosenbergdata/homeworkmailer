@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.14.0
@@ -105,14 +105,15 @@ flutter:
   # see https://flutter.dev/to/font-from-package
 
 # App icon. Source drawing: assets/icon/HomeworkMailer_Icon.png (kept as is);
-# app_icon.png and app_icon_foreground.png are cropped copies made from it.
+# app_icon.png and app_icon_foreground.png are just its envelope (no circle or
+# paper lines) on light blue #A4CFD7, made from app_icon.png at commit 3b81aae.
 # After changing them, run: dart run flutter_launcher_icons
 flutter_launcher_icons:
   image_path: assets/icon/app_icon.png
   android: true
   min_sdk_android: 21
-  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_background: "#A4CFD7"
   adaptive_icon_foreground: assets/icon/app_icon_foreground.png
   ios: true
   remove_alpha_ios: true
-  background_color_ios: "#FFFFFF"
+  background_color_ios: "#A4CFD7"
